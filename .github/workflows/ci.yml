@@ -1,0 +1,36 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: timescale/timescaledb:latest-pg16
+        env:
+          POSTGRES_USER: tradebot
+          POSTGRES_PASSWORD: tradebot
+          POSTGRES_DB: tradebot_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U tradebot" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TB_TEST_DATABASE_URL: postgresql://tradebot:tradebot@localhost:5432/tradebot_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.lock.txt
+      - name: Tests (unit + PostgreSQL integration)
+        run: python -m pytest -q
+      - name: Dependency vulnerability check
+        run: pip install pip-audit && pip-audit -r requirements.lock.txt
+      - name: No secrets committed
+        run: |
+          ! git ls-files | grep -E '(^|/)\.env$'
+          ! git grep -nE "(api[_-]?secret|API_SECRET)\s*=\s*['\"]?[A-Za-z0-9]{20,}" -- ':!*.example' ':!tests/*'
+      - name: Browser lab code is up to date
+        run: python scripts/build_lab.py && git diff --exit-code web/lab/files.json

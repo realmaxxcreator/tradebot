@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tradebot MVP</title>
+<meta name="claude:search" content="Tradebot, a dark trading-bot console in the MultiFleets style that runs the real Python engine in the browser: load sample or uploaded Binance candle CSVs, backtest three strategies through an independent risk engine, replay paper trading candle by candle, run the test suite, read an A-to-Z project guide and export the code. Sidebar, top bar, big counters with purple bars, like a quant control room.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<style>
+/* MultiFleets tokens: black ground, graphite panels, white primary, purple accent, green / red status */
+:root{color-scheme:dark;--bg:#0b0b0c;--side:#0f0f11;--panel:#121214;--panel-line:#222226;--card:#151517;--line:#232327;--line-2:#34343a;--ink:#f5f5f7;--ink-2:#c7c7cc;--ink-3:#8e8e95;--accent:#8f6bf0;--accent-2:#a27ff0;--accent-soft:#221a38;--ok:#30d158;--bad:#ff453a;--amber:#ffb340;--cyan:#64d2ff}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Inter Tight",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+h1,h2,h3{margin:0;font-weight:500;letter-spacing:-.025em}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.92em}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 15px;border-radius:10px;border:1px solid var(--line-2);background:var(--card);font-weight:500;font-size:14px;white-space:nowrap;text-decoration:none;color:var(--ink)}
+.btn:hover{background:#1e1e22}
+.btn.primary{background:#fff;color:#0b0b0c;border-color:#fff}.btn.primary:hover{background:#e5e5ea}
+.btn.acc{background:var(--accent);border-color:var(--accent);color:#fff}.btn.acc:hover{background:#7b52da}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+input:not([type=range]):not([type=file]),select{height:40px;width:100%;border-radius:10px;border:1px solid var(--line-2);background:#0a0a0b;padding:0 11px;font-size:16px;color-scheme:dark}
+input[type=range]{accent-color:var(--accent)}
+.n{color:var(--ink-3);font-size:13.5px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;height:100vh;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;z-index:30}
+.brand{display:flex;align-items:center;gap:10px;padding:16px 16px 14px}
+.logo{width:28px;height:28px;border-radius:8px;background:#fff;display:grid;place-items:center;flex:none}
+.brand b{font-size:15px;font-weight:600}
+.brand small{display:block;font-size:12px;color:var(--ink-3);line-height:1.2}
+.nav{display:grid;gap:2px;padding:0 8px}
+.nav a{display:flex;align-items:center;gap:10px;min-height:38px;padding:0 10px;border-radius:8px;color:var(--ink-2);text-decoration:none;font-size:14.5px}
+.nav a:hover{background:#18181b;color:var(--ink)}
+.nav a[aria-current=page]{background:#1c1c20;color:var(--ink)}
+.nav svg{flex:none;color:var(--ink-3)}
+.nav em{margin-left:auto;font-style:normal;font-size:12.5px;color:var(--ink-3)}
+.sh{padding:16px 18px 6px;font-size:13px;color:var(--ink-3)}
+.eng{overflow-wrap:anywhere;max-height:120px;overflow:hidden;margin:0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:13px;color:var(--ink-2);display:flex;gap:8px;align-items:flex-start}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;margin-top:5px;background:var(--amber);box-shadow:0 0 0 3px rgba(255,179,64,.15)}
+.dot.ok{background:var(--ok);box-shadow:0 0 0 3px rgba(48,209,88,.16)}.dot.bad{background:var(--bad);box-shadow:0 0 0 3px rgba(255,69,58,.16)}
+.feed{list-style:none;margin:0;padding:0 18px;display:grid;gap:8px;overflow:hidden;flex:1;align-content:start}
+.feed li{font-size:13px;color:var(--ink-2);line-height:1.35;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.feed li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.feed time{color:var(--ink-3)}
+.sidefoot{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px;border-top:1px solid var(--line)}
+.sidefoot .btn{min-height:38px;padding:0 10px;font-size:13.5px}
+.main{min-width:0}
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px max(20px,3vw);background:rgba(11,11,12,.86);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top h2{font-size:17px;font-weight:600;letter-spacing:-.01em}
+.menu{display:none;width:40px;height:40px;border-radius:10px;border:1px solid var(--line-2);background:var(--card);place-items:center;padding:0}
+.sp{flex:1}
+.live{display:flex;align-items:center;gap:7px;color:var(--ink-3);font-size:13.5px}
+.live i{width:7px;height:7px;border-radius:50%;background:var(--amber)}.live i.ok{background:var(--ok);box-shadow:0 0 0 3px rgba(48,209,88,.16)}.live i.bad{background:var(--bad)}
+.scrim{display:none}
+@media(max-width:900px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .side{position:fixed;left:0;top:0;bottom:0;width:min(280px,86vw);transform:translateX(-100%);transition:transform .25s cubic-bezier(.2,.8,.2,1);visibility:hidden}
+  .side.open{transform:none;visibility:visible}
+  .scrim.open{display:block;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:25}
+  .menu{display:grid}
+}
+</style>
+<div class="app">
+<aside class="side" id="side" aria-label="Tradebot sections">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><svg width="18" height="14" viewBox="0 0 660 497"><rect x="4" y="0" width="655" height="156" rx="78"/><rect x="0" y="198" width="467" height="143" rx="71.5"/><rect x="1" y="379" width="255" height="118" rx="59"/></svg></span>
+    <span><b>Tradebot</b><small>Paper only · BTC / ETH</small></span>
+  </div>
+  <nav class="nav" id="nav">
+    <a href="#overview"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 13.5h12M4 11V7M8 11V3.5M12 11V6"/></svg>Overview</a>
+    <a href="#data"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="8" cy="3.5" rx="5.5" ry="2"/><path d="M2.5 3.5v9c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2v-9M2.5 8c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2"/></svg>Data<em id="navData">–</em></a>
+    <a href="#backtest"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 12l3.5-4 3 2.5L14 4"/><path d="M10.5 4H14v3.5"/></svg>Backtest</a>
+    <a href="#replay"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="12" height="12" rx="3"/><path d="M6.5 5.5v5l4-2.5z" fill="currentColor"/></svg>Paper replay</a>
+    <a href="#tests"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 8.5l3 3 7-7"/></svg>Tests<em id="navTests">–</em></a>
+    <a href="#code"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5"/></svg>Code<em id="navFiles">–</em></a>
+    <a href="#guide"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2.5h7.5L13 5v8.5H3z"/><path d="M5.5 7.5h5M5.5 10h5"/></svg>Guide A–Z</a>
+  </nav>
+  <div class="sh">Engine</div>
+  <div class="eng"><span class="dot" id="engDot"></span><span id="engine">Starting the Python engine…</span></div>
+  <div class="sh">Activity</div>
+  <ul class="feed" id="feed"><li><span>Page opened</span><time id="t0"></time></li></ul>
+  <div class="sidefoot"><button class="btn" id="sideSample" disabled>Sample data</button><button class="btn" id="sideZip">Export zip</button></div>
+</aside>
+<div class="scrim" id="scrim"></div>
+
+<div class="main">
+<header class="top">
+  <button class="menu" id="menuBtn" aria-label="Open sections"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4h12M2 8h12M2 12h12"/></svg></button>
+  <h2 id="viewTitle">Overview</h2>
+  <div class="sp"></div>
+  <span class="live"><i id="liveDot"></i><span id="liveTxt">Engine loading</span></span>
+  <a class="btn primary" href="#backtest" id="topCta">Run backtest</a>
+</header>
+
+<style>
+.view{display:none;max-width:1240px;margin:0 auto;padding:clamp(26px,4vw,52px) max(20px,3vw) 64px}.view.on{display:block}
+.chip{display:inline-flex;align-items:center;gap:8px;margin:0 0 14px;color:var(--ink-2);font-weight:500;font-size:14px;border:1px solid var(--line-2);border-radius:999px;padding:4px 12px 4px 10px}
+.chip i{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.hero h1{font-size:clamp(38px,5.2vw,62px);line-height:1.04;letter-spacing:-.038em;margin:0 0 12px;text-wrap:balance}
+.acc{color:var(--accent)}
+.lead{color:var(--ink-3);font-size:16.5px;margin:0 0 26px;max-width:66ch}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);margin-bottom:34px}
+.kpi{padding:20px 22px 0 0}.kpi+.kpi{border-left:1px solid var(--line);padding-left:22px}
+.kpi small{display:block;color:var(--ink-3);font-size:14px}
+.kpi b{display:block;font-size:clamp(30px,3.6vw,46px);line-height:1.1;font-weight:500;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin:6px 0 12px;white-space:nowrap}
+.ln{display:block;height:3px;background:var(--panel);border-radius:3px;overflow:hidden}.ln i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.kpi em{display:block;font-style:normal;color:var(--ink-3);font-size:13px;margin-top:9px}.up{color:var(--ok)}.dn{color:var(--bad)}
+.row3{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.ch{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px}.ch b{font-weight:500}.ch span{color:var(--ink-3);font-size:13px}
+.list{list-style:none;margin:6px 0 0;padding:0}
+.list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 0;border-top:1px solid var(--line)}
+.list li:first-child{border-top:0}
+.list li b{font-weight:500}.list li>span{color:var(--ink-2);font-size:13px;text-align:right;white-space:nowrap}
+.list li small{grid-column:1/-1;color:var(--ink-3);font-size:12.5px}
+.tag{font-size:12px;font-weight:500;padding:2px 8px;border-radius:999px;border:1px solid var(--line-2)}
+.tag.ok{color:var(--ok);border-color:rgba(48,209,88,.35)}.tag.part{color:var(--amber);border-color:rgba(255,179,64,.35)}.tag.block{color:#ff6b61;border-color:rgba(255,69,58,.4)}.tag.no{color:var(--ink-3)}
+.flow{display:grid;gap:6px;margin-top:10px}
+.node{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;align-items:center;background:var(--panel);border:1px solid var(--panel-line);padding:10px 12px;border-radius:12px;text-align:left;color:inherit;width:100%}
+.node:hover{border-color:var(--line-2)}
+.node i{width:28px;height:28px;border-radius:8px;background:var(--accent-soft);color:var(--accent-2);display:grid;place-items:center;font-style:normal;font-weight:600;font-size:13px}
+.node.risk i{background:rgba(255,69,58,.14);color:#ff6b61}
+.node b{display:block;font-weight:500;font-size:14.5px}.node span{color:var(--ink-3);font-size:13px}
+.strip{background:var(--panel);border:1px solid var(--panel-line);border-radius:24px;padding:20px;margin-top:20px}
+.strip h3{font-size:18px;margin:0 4px 4px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;margin-top:14px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.step h4{margin:0 0 4px;font-weight:500;font-size:15px}.step h4 em{font-style:normal;color:var(--accent-2);margin-right:6px}
+.step p{margin:0 0 10px;color:var(--ink-3);font-size:13.5px}
+.cmd{position:relative;background:#0a0a0b;border:1px solid var(--line);border-radius:10px;padding:10px 76px 10px 12px;font:12.5px/1.55 "JetBrains Mono",monospace;white-space:pre;overflow-x:auto;color:var(--ink-2)}
+.cmd button{position:absolute;top:6px;right:6px;min-height:30px;padding:0 10px;font-size:12.5px;border-radius:8px;border:1px solid var(--line-2);background:var(--card)}
+@media(max-width:1000px){.row3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.row3>.card:first-child{grid-column:1/-1}}
+@media(max-width:640px){.kpis{grid-template-columns:1fr 1fr}.kpi:nth-child(3){border-left:0;padding-left:0}.row3{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="view" id="v-overview">
+  <div class="hero">
+    <span class="chip"><i></i>Binance USDⓈ-M · paper trading only</span>
+    <h1>Every trade, <span class="acc">checked first.</span></h1>
+    <p class="lead">The real Python engine from the zip runs right here in your browser: features, regime, three strategies, an independent risk engine and the backtester. Live 24/7 paper trading runs on the VPS.</p>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><small>Automated tests</small><b>54</b><span class="ln"><i style="width:100%"></i></span><em><span class="up">24 in the browser</span>, 30 on PostgreSQL</em></div>
+    <div class="kpi"><small>Strategies</small><b>6</b><span class="ln"><i style="width:100%"></i></span><em>trend · breakout · reversion · momentum · order flow · hybrid</em></div>
+    <div class="kpi"><small>Risk per trade</small><b>0.25%</b><span class="ln"><i style="width:25%"></i></span><em>max 2x leverage, 1% daily loss</em></div>
+    <div class="kpi"><small>Modes</small><b>2</b><span class="ln"><i style="width:66%"></i></span><em>paper · testnet · <span class="dn">no live mode</span></em></div>
+  </div>
+  <div class="row3">
+    <div class="card"><div class="ch"><b>System flow</b><span>tap a step to see its code</span></div><div class="flow" id="flow"></div></div>
+    <div class="card"><div class="ch"><b>Status</b><span>per the spec's status rules</span></div><ul class="list" id="statusList"></ul></div>
+    <div class="card"><div class="ch"><b>Risk rules</b><span>applied to every trade</span></div><ul class="list" id="riskList"></ul></div>
+  </div>
+  <div class="strip" id="deploy"><h3>Run it on your computer</h3><p class="n" style="margin:0 4px">Any 64-bit computer with Docker Desktop and 8 GB RAM; no VPS needed. Check that <span class="mono">curl https://fapi.binance.com/fapi/v1/ping</span> returns <span class="mono">{}</span>, and keep the computer awake.</p><div class="steps" id="steps"></div></div>
+</section>
+
+<style>
+.pagehead h1{font-size:clamp(30px,3.8vw,44px);line-height:1.06;letter-spacing:-.035em;margin:0 0 8px}
+.pagehead p{color:var(--ink-3);margin:0 0 24px;max-width:72ch}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+.drop{border:1px dashed var(--line-2);border-radius:12px;padding:14px;margin-top:12px}.drop.hot{border-color:var(--accent);background:var(--accent-soft)}
+.how{padding-left:20px;margin:8px 0 0;color:var(--ink-2);font-size:14px}.how li{margin-bottom:4px}
+.how a,.lnk{color:var(--accent-2)}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th{font-size:12.5px;color:var(--ink-3);font-weight:500}tr:last-child td{border-bottom:0}
+.msg{font-size:13.5px;color:var(--ink-3);min-height:1.4em;margin-top:10px}.msg.err{color:#ff6b61}
+</style>
+<section class="view" id="v-data">
+  <div class="pagehead"><h1>Step 1 · Load data</h1><p>The engine needs 15-minute candles. The 1-hour confirmation candles are built from them here.</p></div>
+  <div class="grid2">
+    <div class="card"><div class="ch"><b>Sample data</b><span>synthetic</span></div><p class="n" style="margin:0 0 14px">180 days of generated random-walk candles for BTC and ETH. This is not market data; it only shows how the system works.</p><button class="btn primary" id="sampleBtn" disabled>Load sample data</button></div>
+    <div class="card"><div class="ch"><b>Real Binance data</b><span>CSV / zip</span></div>
+      <ol class="how"><li><a href="https://data.binance.vision/?prefix=data/futures/um/monthly/klines/BTCUSDT/15m/" target="_blank" rel="noopener">data.binance.vision</a> and open futures → um → monthly → klines → BTCUSDT → 15m</li><li>Download 3 or more months of .zip files, such as <span class="mono">BTCUSDT-15m-2025-06.zip</span>. Do the same for ETHUSDT.</li><li>Drop them here. The symbol is read from the file name.</li></ol>
+      <div class="drop" id="drop"><input type="file" id="files" multiple accept=".zip,.csv" aria-label="Binance CSV or zip files" disabled></div></div>
+  </div>
+  <div class="msg" id="dataMsg"></div>
+  <div class="card scroll" style="margin-top:16px;padding:8px 12px"><table><thead><tr><th>Symbol</th><th>Source</th><th>Candles</th><th>From (UTC)</th><th>To (UTC)</th><th>Missing</th><th>Last close</th></tr></thead><tbody id="dataRows"><tr><td colspan="7" class="n">No data loaded yet.</td></tr></tbody></table></div>
+  <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap"><a class="btn primary" href="#backtest">Next: Backtest →</a><button class="btn" id="clearBtn" disabled>Clear data</button></div>
+</section>
+
+<style>
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px}
+.form label{font-size:13px;color:var(--ink-3);display:grid;gap:5px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.chips label{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 12px;border:1px solid var(--line-2);border-radius:999px;font-size:14px;cursor:pointer;background:var(--panel)}.chips input{accent-color:var(--accent);width:16px;height:16px}.chips label:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.verd{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:20px}
+.vc .big{display:block;font-size:clamp(30px,3.4vw,42px);font-weight:500;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1.1;margin:8px 0 10px}
+.vc ul{margin:12px 0 0;padding-left:18px;font-size:13.5px;color:var(--ink-2)}.vc li{margin-bottom:4px}
+.sdot{display:inline-block;flex:none;width:8px;height:8px;border-radius:50%;margin-right:8px;vertical-align:1px}
+canvas{display:block;width:100%}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--ink-2);margin-top:10px}.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+</style>
+<section class="view" id="v-backtest">
+  <div class="pagehead"><h1>Step 2 · Compare the strategies</h1><p>The first 70% of the data is in-sample; the last 30% is out-of-sample, data the strategy has never seen. Every result includes fees, slippage and the risk rules.</p></div>
+  <div class="card"><div class="form" id="form"></div><div class="chips" id="stratChips" role="group" aria-label="Strategies to compare"></div><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center"><button class="btn acc" id="runBt" disabled>Run backtest</button><span class="msg" id="btMsg" style="margin:0"></span></div></div>
+  <div id="btOut" hidden>
+    <div class="verd" id="verd"></div>
+    <div class="card" style="margin-top:16px"><div class="ch"><b>Equity curve</b><span>vertical dotted line = in/out-of-sample split · horizontal = starting equity</span></div><canvas id="eqc" style="height:300px"></canvas><div class="legend" id="eqLeg"></div></div>
+    <div class="card scroll" style="margin-top:16px;padding:8px 12px"><table><thead><tr><th>Strategy</th><th>Segment</th><th>Trades</th><th>Return %</th><th>Max DD %</th><th>Profit factor</th><th>Expectancy $</th><th>Win %</th><th>Sharpe</th><th>Fees $</th><th>2x cost exp. $</th></tr></thead><tbody id="mRows"></tbody></table></div>
+    <p class="n" id="btFoot"></p>
+  </div>
+  <div class="card" style="margin-top:20px"><div class="ch"><b>Walk-forward and parameter sensitivity</b><span>the most honest test · ~1 min per year of data</span></div>
+    <p class="n" style="margin:0 0 12px">Each fold picks the best of 9 parameter sets on 90 days, then trades the next 30 days untouched. The sensitivity grid shows whether the edge survives other parameters.</p>
+    <div class="ctrl"><label>Strategy<select id="wfStrat"></select></label><button class="btn primary" id="wfBtn" disabled>Run walk-forward</button><span class="msg" id="wfMsg" style="margin:0"></span></div>
+    <div id="wfOut" hidden><div class="kp2" id="wfKpi" style="grid-template-columns:repeat(4,minmax(0,1fr))"></div>
+      <div class="scroll"><table><thead><tr><th>Test window</th><th>Params</th><th>Trades</th><th>Return %</th><th>Expectancy $</th><th>Max DD %</th></tr></thead><tbody id="wfRows"></tbody></table></div>
+      <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Stop ATR</th><th>Reward R</th><th>Trades</th><th>Expectancy $</th><th>Return %</th><th>Max DD %</th></tr></thead><tbody id="sensRows"></tbody></table></div></div>
+  </div>
+  <div class="card" style="margin-top:16px"><div class="ch"><b>Regime analysis</b><span>M4 · what each market state did next</span></div>
+    <button class="btn" id="rgBtn" disabled>Analyse regimes</button><span class="msg" id="rgMsg" style="margin-left:10px"></span>
+    <div class="scroll" id="rgOut"></div>
+  </div>
+</section>
+
+<style>
+.ctrl{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.ctrl label{font-size:13px;color:var(--ink-3);display:grid;gap:5px;width:160px}
+.seg{display:flex;padding:3px;border-radius:12px;background:var(--panel);border:1px solid var(--panel-line)}
+.seg button{min-height:34px;padding:0 13px;border-radius:9px;border:0;background:none;color:var(--ink-2);font-weight:500;font-size:14px}
+.seg button[aria-pressed=true]{background:#2c2c30;color:var(--ink)}
+.kp2{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--line);border-radius:16px;margin:16px 0;background:var(--card)}
+.kp2>div{padding:14px 18px}.kp2>div+div{border-left:1px solid var(--line)}.kp2 small{display:block;color:var(--ink-3);font-size:13px}.kp2 b{display:block;font-size:20px;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rp{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+.log{max-height:470px;overflow:auto}
+.log li b{font-size:14px}
+@media(max-width:1000px){.rp{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.kp2{grid-template-columns:1fr 1fr}.kp2>div:nth-child(odd){border-left:0}.kp2>div:nth-child(n+3){border-top:1px solid var(--line)}.kp2>div:first-child{grid-column:1/-1}}
+</style>
+<section class="view" id="v-replay">
+  <div class="pagehead"><h1>Step 3 · Paper trading replay</h1><p>Play the last few days candle by candle. You see every signal, the risk engine's decision and its reason, and each entry, stop, target and exit. The live paper trader on the VPS runs this same code.</p></div>
+  <div class="card ctrl">
+    <label>Strategy<select id="rpStrat"><option value="trend">trend</option><option value="breakout">breakout</option><option value="mean_reversion">mean_reversion</option><option value="momentum">momentum</option><option value="order_flow">order_flow</option><option value="hybrid">hybrid</option></select></label>
+    <label>Days<select id="rpDays"><option>5</option><option selected>10</option><option>20</option><option>30</option></select></label>
+    <button class="btn acc" id="rpLoad" disabled>Prepare replay</button>
+    <button class="btn primary" id="rpPlay" disabled>▶ Play</button><button class="btn" id="rpStep" disabled>Next candle</button><button class="btn" id="rpEnd" disabled>Jump to end</button>
+    <label style="width:170px">Speed<input type="range" id="rpSpeed" min="1" max="20" value="6" aria-label="Replay speed"></label>
+  </div>
+  <div class="msg" id="rpMsg"></div>
+  <div id="rpOut" hidden>
+    <div class="kp2" id="clock"></div>
+    <div class="rp">
+      <div class="card"><div class="ch"><b id="rpTitle">Chart</b><div class="seg" id="symtabs"></div></div>
+        <canvas id="cc" style="height:360px"></canvas>
+        <div class="legend"><span><i style="background:var(--ok)"></i>Up candle · long · target</span><span><i style="background:var(--bad)"></i>Down candle · short · stop</span><span><i style="background:var(--accent)"></i>EMA50</span></div>
+        <input type="range" id="rpSeek" min="0" max="0" value="0" aria-label="Replay position" style="width:100%;margin-top:12px">
+      </div>
+      <div class="card"><div class="ch"><b>Decision log</b><span>newest first</span></div><ul class="list log" id="log"></ul></div>
+    </div>
+  </div>
+</section>
+
+<style>
+#testOut{background:#0a0a0b;border:1px solid var(--line);border-radius:12px;padding:14px;font:12.5px/1.55 "JetBrains Mono",monospace;white-space:pre-wrap;max-height:60vh;overflow:auto;margin-top:16px;color:var(--ink-2)}
+</style>
+<section class="view" id="v-tests">
+  <div class="pagehead"><h1>Run the tests here</h1><p>The project's real pytest suite runs in the browser: look-ahead checks, risk limits, stop/target logic and next-candle entry. The 30 PostgreSQL, fake-exchange and WebSocket tests are skipped here; run all 54 on your computer (see the Guide).</p></div>
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="btn acc" id="testBtn" disabled>Run tests</button><span class="msg" id="testMsg" style="margin:0"></span></div>
+  <pre id="testOut" hidden></pre>
+</section>
+
+<style>
+#fileView{background:#0a0a0b;border:1px solid var(--line);border-radius:12px;padding:16px;font:12.5px/1.6 "JetBrains Mono",monospace;max-height:70vh;overflow:auto;margin:14px 0 0;white-space:pre;color:var(--ink-2)}
+</style>
+<section class="view" id="v-code">
+  <div class="pagehead"><h1>All the code</h1><p>These are the files that go into the zip and to GitHub. <span class="mono">web/runner.py</span> is the file that runs the engine on this page.</p></div>
+  <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><select id="pick" style="width:auto;max-width:100%" aria-label="Choose a file"></select><button class="btn" id="copyFile">Copy file</button><button class="btn primary" id="zipBtn">Export zip</button><span class="msg" id="codeMsg" style="margin:0"></span></div>
+  <pre id="fileView">Loading…</pre>
+</section>
+
+<style>
+.toc{display:flex;gap:6px;overflow-x:auto;margin:0 0 22px;padding-bottom:4px}.toc a{flex:none;color:var(--ink-2);text-decoration:none;border:1px solid var(--line-2);border-radius:999px;padding:6px 12px;font-size:13.5px}.toc a:hover{border-color:var(--accent);color:var(--ink)}
+.gsec{margin-bottom:18px}.gsec h2{font-size:22px;margin:0 0 10px;letter-spacing:-.025em}.gsec h2 em{font-style:normal;color:var(--accent-2);margin-right:8px}
+.gsec p{color:var(--ink-2);margin:0 0 10px;max-width:78ch}
+.gsec ul.b{margin:0;padding-left:20px;color:var(--ink-2)}.gsec ul.b li{margin-bottom:6px}.gsec ul.b b{color:var(--ink);font-weight:500}
+</style>
+<section class="view" id="v-guide">
+  <div class="pagehead"><h1>Guide A–Z</h1><p>What is built, how it runs, how to test it, what is left, and what to do day to day, all in one place.</p></div>
+  <nav class="toc" aria-label="Guide sections"><a href="#guide" data-g="g1">What is built</a><a href="#guide" data-g="g2">How it runs</a><a href="#guide" data-g="g3">Testing</a><a href="#guide" data-g="g4">What is left</a><a href="#guide" data-g="g5">Daily tasks</a><a href="#guide" data-g="g6">When to go live</a></nav>
+  <div id="guideBody"></div>
+</section>
+</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = (v, d=2) => v === null || v === undefined ? "–" : v === "inf" ? "∞" : typeof v === "number" ? v.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d}) : esc(v);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || "#888";
+const store = { get(k,d){ try { const v = localStorage.getItem("tb:"+k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k,v){ try { localStorage.setItem("tb:"+k, JSON.stringify(v)); } catch {} } };
+const hhmm = () => { const d = new Date(); return String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0"); };
+$("t0").textContent = hhmm();
+function activity(text){ const li = document.createElement("li"); const s = document.createElement("span"); s.textContent = text; const t = document.createElement("time"); t.textContent = hhmm(); li.append(s, t); const f = $("feed"); f.prepend(li); while (f.children.length > 9) f.lastChild.remove(); }
+
+/* ---------------- routing + sidebar ---------------- */
+const views = {overview:"Overview", data:"Data", backtest:"Backtest", replay:"Paper replay", tests:"Tests", code:"Code", guide:"Guide A–Z"};
+let lastReport = null, rp = null;
+function closeSide(){ $("side").classList.remove("open"); $("scrim").classList.remove("open"); }
+function route(){
+  const h = location.hash.slice(1); const v = views[h] ? h : (h === "deploy" ? "overview" : "overview");
+  for (const k in views) $("v-"+k).classList.toggle("on", k === v);
+  for (const a of $("nav").children) { if (a.getAttribute("href") === "#"+v) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); }
+  $("viewTitle").textContent = views[v];
+  const cta = $("topCta");
+  if (v === "backtest") { cta.textContent = "Open replay"; cta.href = "#replay"; } else if (v === "data") { cta.textContent = "Run backtest"; cta.href = "#backtest"; } else if (v === "overview") { cta.textContent = "Get started"; cta.href = "#data"; } else { cta.textContent = "Run backtest"; cta.href = "#backtest"; }
+  closeSide();
+  if (h === "deploy") $("deploy").scrollIntoView(); else window.scrollTo(0,0);
+  if (v === "backtest") drawEquity();
+  if (v === "replay") drawChart();
+}
+addEventListener("hashchange", route);
+$("menuBtn").addEventListener("click", () => { $("side").classList.add("open"); $("scrim").classList.add("open"); });
+$("scrim").addEventListener("click", closeSide);
+addEventListener("keydown", e => { if (e.key === "Escape") closeSide(); });
+
+/* ---------------- overview ---------------- */
+const flow = [
+  ["1","Binance data","15m + 1h candles and funding. Live on the VPS; CSV or sample here","tradebot/data/binance.py"],
+  ["2","Database","PostgreSQL + Timescale, duplicate-safe","migrations/001_init.sql"],
+  ["3","Features + regime","EMA, ATR, ADX, RSI, Bollinger · trend / range / unstable","tradebot/features.py"],
+  ["4","3 strategies","They only propose trades","tradebot/strategies/__init__.py"],
+  ["5","Risk engine","Approves or rejects, and sizes. Nothing bypasses it","tradebot/risk.py","risk"],
+  ["6","Backtest / paper trader","Same code; only the data and fills differ","tradebot/paper.py"],
+];
+$("flow").innerHTML = flow.map(([n,b,s,f,c]) => `<button class="node ${c||""}" data-f="${esc(f)}"><i>${n}</i><span><b>${esc(b)}</b><span>${esc(s)}</span></span></button>`).join("");
+$("flow").addEventListener("click", e => { const b = e.target.closest("[data-f]"); if (b) { openFile(b.dataset.f); location.hash = "code"; } });
+const status = [
+  ["Features · signals · risk · backtesting","ok","Verified by tests, incl. look-ahead"],
+  ["M2 collector · regimes · walk-forward · ML","ok","Built; tested on fakes and a local WebSocket"],
+  ["Dashboard · alerts · backups · CI","ok","Built; set up Telegram once"],
+  ["Market data on real Binance","part","First real run on your machine"],
+  ["Strategies on real data","block","Needs real data to evaluate"],
+  ["Testnet orders","block","Engine done; needs your testnet keys"],
+  ["30-day paper run","part","Starts when you run it"],
+  ["Live trading","no","Deliberately absent"],
+];
+const lab = {ok:"PASS", part:"PARTIAL", block:"BLOCKED", no:"NOT STARTED"};
+$("statusList").innerHTML = status.map(([a,s,n]) => `<li><b>${esc(a)}</b><span><span class="tag ${s}">${lab[s]}</span></span><small>${esc(n)}</small></li>`).join("");
+$("riskList").innerHTML = [["Risk per trade","0.25%","size set from stop distance + fees"],["Max leverage","2x","total notional"],["Daily loss","1%","no new entries for the rest of the day"],["Losses in a row","3","paused for the day"],["Drawdown","5%","halt until a manual reset"],["Daily cutoff","23:45 UTC","everything closed; no entries in the last 60 min"],["BTC + ETH","blocked","never both in the same direction"]]
+  .map(([a,v,n]) => `<li><b>${esc(a)}</b><span style="color:var(--ink)">${esc(v)}</span><small>${esc(n)}</small></li>`).join("");
+const steps = [
+  ["Install and set up","Install Docker Desktop, unzip the export, set three passwords in .env.","cp .env.example .env\ndocker compose build\ndocker compose up -d db\ndocker compose run --rm cli migrate"],
+  ["Run the tests","Unit tests; the Guide shows the full 54-test run.","docker compose run --rm --entrypoint pytest cli -q"],
+  ["Download real data","A year of candles plus 30 days of open interest.","docker compose run --rm cli download --days 365\ndocker compose run --rm cli quality\ndocker compose run --rm cli backfill-derivs"],
+  ["Research","Compare, walk-forward, sensitivity and regimes in one report.","docker compose run --rm cli research"],
+  ["Start everything","Collector, watchdog, encrypted backups, dashboard and the paper trader.","docker compose up -d collector watchdog backup dashboard paper"],
+  ["Open the dashboard","On this computer open http://localhost:8501. From another machine, use an SSH tunnel.","ssh -L 8501:localhost:8501 user@YOUR_MACHINE"],
+];
+$("steps").innerHTML = steps.map(([h,p,c],i) => `<div class="step"><h4><em>${i+1}</em>${esc(h)}</h4><p>${esc(p)}</p><div class="cmd"><button data-copy>Copy</button>${esc(c)}</div></div>`).join("");
+async function copy(text, btn, label="Copy"){ try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; } catch { btn.textContent = "Select and copy"; } setTimeout(() => btn.textContent = label, 1600); }
+document.addEventListener("click", e => { const b = e.target.closest("[data-copy]"); if (!b) return; const c = b.parentElement.cloneNode(true); c.querySelector("button").remove(); copy(c.textContent.trim(), b); });
+
+/* ---------------- guide ---------------- */
+const cmd = c => `<div class="cmd" style="margin:8px 0 12px"><button data-copy>Copy</button>${esc(c)}</div>`;
+$("guideBody").innerHTML = `
+<div class="card gsec" id="g1"><h2><em>A</em>What is built</h2><ul class="b">
+<li><b>M0 Foundation:</b> repo, typed config, structured logs with secret redaction, Docker Compose, PostgreSQL + TimescaleDB, versioned migrations, health checks, GitHub Actions CI with PostgreSQL and a dependency audit.</li>
+<li><b>M1 Market data:</b> resumable candle and funding backfill, gap repair, live polling.</li>
+<li><b>M2 Advanced data:</b> a WebSocket collector for trades (1-minute buy/sell aggressor bars), the order book (top 20, imbalance, spread), mark price, funding, basis and liquidations, plus open interest and long/short polling and 30-day backfill. It runs a data-quality monitor for gaps, sequence breaks, stale streams and reconnects.</li>
+<li><b>M3 Features (fs-2.0):</b> about 50 features. They cover trend, momentum (MACD, stochastic, ROC), volatility (realized and historical, expansion/contraction) and volume delta/CVD. They also include market structure (swings, HH/LL, break of structure, change of character), funding/OI, book and liquidation features, and relative strength. Every column is tested for look-ahead.</li>
+<li><b>M4 Regimes:</b> classification with confidence, and a historical analysis of shares, durations and what price did next.</li>
+<li><b>M5 Strategies:</b> trend, breakout, mean reversion, momentum, order flow and hybrid (the hybrid picks a family by regime). All six are versioned and parameterised.</li>
+<li><b>M6 Signals:</b> multi-timeframe, idempotent and deduplicated, each with a feature snapshot and a reject reason.</li>
+<li><b>M7 Risk:</b> an independent engine for sizing, leverage, daily/weekly/drawdown limits, streaks, the cutoff, correlation, stale data and emergency shutdown.</li>
+<li><b>M8 Backtesting:</b> next-candle fills, fees, slippage and funding, a 2x cost stress test, Monte Carlo, walk-forward and parameter sensitivity.</li>
+<li><b>M9 Execution (testnet):</b>
+<ul class="b">
+<li>an order state machine with an audit trail;</li>
+<li>unknown outcomes are reconciled, never resent;</li>
+<li>partial fills;</li>
+<li>exchange-side stop and target (algo orders, mark price);</li>
+<li>startup reconciliation of positions, orders and protection;</li>
+<li>execution-quality report.</li>
+</ul></li>
+<li><b>M10 Paper trading:</b> the same loop as testnet with simulated fills, plus a paper-vs-backtest report.</li>
+<li><b>M11 Ops:</b> a dashboard covering spec 16.1–16.5, Telegram/webhook alerts, a watchdog, encrypted daily backups, an audit log and a runbook.</li>
+<li><b>Part IX ML:</b> a meta-label filter (logistic regression, random forest, gradient boosting) tested with purged walk-forward. It reports calibration and feature importance and has a model registry, drift checks and an approval gate. It can only veto trades.</li></ul></div>
+
+<div class="card gsec" id="g2"><h2><em>B</em>How it runs (your own computer)</h2>
+<p>You need Docker Desktop: a 64-bit computer, 8 GB RAM recommended and 10 GB of disk. In Docker Desktop, turn on "start when you sign in"; set sleep to never. The services restart themselves after a crash or reboot.</p>
+${cmd("cp .env.example .env      # set TB_DB_PASSWORD, TB_DASHBOARD_PASSWORD, TB_BACKUP_PASSPHRASE\ndocker compose build\ndocker compose up -d db\ndocker compose run --rm cli migrate\ndocker compose run --rm cli download --days 365\ndocker compose run --rm cli quality\ndocker compose run --rm cli backfill-derivs\ndocker compose run --rm cli research\ndocker compose up -d collector watchdog backup dashboard paper")}
+<p>Open the dashboard at http://localhost:8501. For testnet, put the keys from demo.binance.com in .env, then run <span class="mono">docker compose --profile testnet up -d testnet</span>.</p>
+<p><b>Every 15 seconds:</b> controls are read, 1-minute data and the price are fetched, and open positions are checked. On each closed 15-minute candle: features → regime → strategy → (optional ML veto) → risk engine → broker.</p></div>
+
+<div class="card gsec" id="g3"><h2><em>C</em>How to test it</h2>
+<p><b>1. Here, 2 minutes:</b> open Tests and press Run tests. Expect 24 passed; the 30 that need PostgreSQL are skipped.</p>
+<p><b>2. Here, behaviour:</b> load sample data, then run Backtest (pick strategies), Walk-forward and Paper replay.</p>
+<p><b>3. Here, real verdict:</b> upload 6–12 months of 15m files from data.binance.vision and run Backtest and Walk-forward.</p>
+<p><b>4. Every test (54) on your computer:</b></p>${cmd("set -a; . ./.env; set +a\ndocker compose exec db createdb -U tradebot tradebot_test\ndocker compose run --rm -e TB_TEST_DATABASE_URL=postgresql://tradebot:$TB_DB_PASSWORD@db:5432/tradebot_test --entrypoint pytest cli -q")}
+<p><b>5. Live checks:</b> <span class="mono">health</span> should exit 0. On testnet, do these once by hand:</p>
+<ul class="b">
+<li>make an entry and confirm the stop and target appear on the website;</li>
+<li><span class="mono">close BTCUSDT</span>;</li>
+<li><span class="mono">kill --flatten</span>;</li>
+<li>stop the bot while a position is open, close it on the website, start the bot again → it should book the position as <span class="mono">closed_while_offline</span>.</li>
+</ul>
+<p><b>6. 30 days of paper:</b> run <span class="mono">paper-report</span> weekly, then <span class="mono">acceptance</span>.</p></div>
+
+<div class="card gsec" id="g4"><h2><em>D</em>What is left</h2><ul class="b">
+<li><b>Needs real data (your machine):</b> the first real download, collect and research runs. Strategy verdicts are BLOCKED until then.</li>
+<li><b>Needs your testnet keys:</b> real testnet orders (M9 verification) and live recovery drills.</li>
+<li><b>Needs time:</b> 30 days of paper trading with 100+ trades, then the backtest comparison.</li>
+<li><b>Needs you once:</b> a backup restore drill, a Telegram alert received, and an API key IP restriction set on Binance.</li>
+<li><b>Live trading (M12):</b> deliberately absent. It needs every acceptance row to PASS and your written authorization.</li></ul></div>
+
+<div class="card gsec" id="g5"><h2><em>E</em>Daily tasks</h2>${cmd("docker compose run --rm cli status          # health, risk, positions\ndocker compose run --rm cli kill           # stop new entries\ndocker compose run --rm cli kill --flatten # stop + close all\ndocker compose run --rm cli close BTCUSDT  # close one position\ndocker compose run --rm cli emergency      # halt + close all + entries off\ndocker compose run --rm cli pause momentum # pause one strategy\ndocker compose run --rm cli resume\ndocker compose run --rm cli reset-risk     # after a halt, deliberately\ndocker compose run --rm cli paper-report   # paper vs backtest\ndocker compose run --rm cli exec-report    # testnet execution quality\ndocker compose run --rm cli acceptance     # measured acceptance report")}
+<p>To change strategy, edit TB_ACTIVE_STRATEGY in .env, then run <span class="mono">docker compose up -d --build paper</span>. Backups are written to ./backups (encrypted). Restore steps are in docs/RUNBOOK.md.</p></div>
+
+<div class="card gsec" id="g6"><h2><em>F</em>When to think about going live</h2><ul class="b">
+<li>A <b>CANDIDATE</b> on real data, positive walk-forward folds, and robust sensitivity (most of the parameter grid positive).</li>
+<li><b>30+ days of paper trading</b> with 100+ trades; paper-report shows 70% or more matched entries and similar expectancy.</li>
+<li>Testnet: acceptable slippage and rejections, and restart, cutoff and kill switch each tested live.</li>
+<li>Then a written decision. Live mode would also need a deliberate code change. Check India's crypto tax (30% + 1% TDS) and your access to Binance futures with a CA.</li></ul></div>`;
+$("guideBody").parentElement.querySelector(".toc").addEventListener("click", e => { const a = e.target.closest("[data-g]"); if (!a) return; e.preventDefault(); $(a.dataset.g).scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); });
+
+/* ---------------- files + code ---------------- */
+let files = [];
+const filesReady = fetch("files.json").then(r => { if (!r.ok) throw new Error("files.json " + r.status); return r.json(); }).then(f => {
+  files = f; $("navFiles").textContent = f.length;
+  $("pick").innerHTML = files.map((x,i) => `<option value="${i}">${esc(x.path)}</option>`).join("");
+  showFile(0); return f;
+});
+function showFile(i){ const f = files[i]; if (!f) return; $("pick").value = i; $("fileView").textContent = f.content; $("fileView").scrollTop = 0; }
+function openFile(path){ filesReady.then(() => { const i = files.findIndex(f => f.path === path); if (i >= 0) showFile(i); }); }
+$("pick").addEventListener("change", () => showFile(+$("pick").value));
+$("copyFile").addEventListener("click", e => { const f = files[+$("pick").value]; if (f) copy(f.content, e.currentTarget, "Copy file"); });
+async function exportZip(m){
+  m.textContent = "Building the zip…";
+  try {
+    if (!window.JSZip) throw {code:"nolib"};
+    if (!files.length) await filesReady;
+    const zip = new JSZip();
+    for (const f of files) zip.file("tradebot/" + f.path, f.content, f.path.endsWith(".sh") ? {unixPermissions: 0o755} : {});
+    const blob = await zip.generateAsync({type:"blob", platform:"UNIX"});
+    const d = window.claude ? await window.claude.use("downloads") : null;
+    if (!d) {   // normal website (e.g. Vercel): plain browser download
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "tradebot.zip";
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      m.textContent = "tradebot.zip downloaded."; activity("Zip exported"); return;
+    }
+    await d.save({filename:"tradebot.zip", data: blob}); m.textContent = "tradebot.zip saved."; activity("Zip exported");
+  } catch (err) {
+    const c = err && err.code;
+    m.textContent = c === "declined" ? "Download cancelled." : c === "host_unavailable" ? "This app cannot save files. Open the page in a browser or on a computer." : c === "nolib" ? "The zip tool did not load. Reload the page." : "The download failed. Try again.";
+  }
+}
+$("zipBtn").addEventListener("click", () => exportZip($("codeMsg")));
+$("sideZip").addEventListener("click", () => { location.hash = "code"; exportZip($("codeMsg")); });
+
+/* ---------------- Python engine in a worker ---------------- */
+const PYO = "https://cdn.jsdelivr.net/pyodide/v0.27.2/full/";
+const workerSrc = `
+importScripts("${PYO}pyodide.js");
+let py, runner;
+self.onmessage = async (e) => {
+  const {id, fn, args} = e.data;
+  try {
+    if (fn === "init") {
+      postMessage({progress: "Loading Python (about 25 MB the first time)…"});
+      py = await loadPyodide({indexURL: "${PYO}"});
+      postMessage({progress: "Loading numpy, pandas and pydantic…"});
+      await py.loadPackage(["numpy","pandas","pydantic"]);
+      for (const f of args.files) {
+        const p = "/home/pyodide/tb/" + f.path; const dir = p.slice(0, p.lastIndexOf("/"));
+        py.FS.mkdirTree(dir); py.FS.writeFile(p, f.content);
+      }
+      py.runPython("import os, sys; os.chdir('/home/pyodide/tb'); sys.path[:0] = ['/home/pyodide/tb', '/home/pyodide/tb/tests', '/home/pyodide/tb/web']");
+      postMessage({progress: "Importing the engine…"});
+      runner = py.pyimport("runner");
+      postMessage({id, ok: true, result: py.runPython("import sys; sys.version.split()[0]")});
+      return;
+    }
+    if (fn === "run_tests") { await py.loadPackage(["pytest"]); }
+    const result = runner[fn](...(args || []));
+    postMessage({id, ok: true, result});
+  } catch (err) { postMessage({id, ok: false, error: String(err && err.message || err)}); }
+};`;
+let worker, seq = 0, ready = false; const pending = new Map();
+function call(fn, ...args){ return new Promise((res, rej) => { const id = ++seq; pending.set(id, {res, rej}); worker.postMessage({id, fn, args}); }); }
+function engineState(text, state){ $("engine").textContent = text; $("engDot").className = "dot" + (state ? " " + state : ""); $("liveDot").className = state || ""; $("liveTxt").textContent = state === "ok" ? "Engine ready" : state === "bad" ? "Engine error" : "Engine loading"; }
+function setBusy(b){ for (const id of ["sampleBtn","sideSample","clearBtn","runBt","rpLoad","testBtn","files","wfBtn","rgBtn"]) $(id).disabled = b || !ready; }
+async function boot(){
+  try {
+    worker = new Worker(URL.createObjectURL(new Blob([workerSrc], {type: "text/javascript"})));
+    worker.onmessage = e => {
+      const d = e.data;
+      if (d.progress) { engineState(d.progress); return; }
+      const p = pending.get(d.id); if (!p) return; pending.delete(d.id);
+      d.ok ? p.res(d.result) : p.rej(new Error(d.error));
+    };
+    worker.onerror = e => engineState("Engine error: " + (e.message || "worker failed") + ". Reload the page.", "bad");
+    const f = await filesReady;
+    const ver = await new Promise((res, rej) => { const id = ++seq; pending.set(id, {res, rej}); worker.postMessage({id, fn: "init", args: {files: f}}); });
+    ready = true; engineState("Python " + ver + " · engine ready", "ok"); setBusy(false); activity("Engine ready");
+  } catch (err) { engineState("The engine did not start: " + err.message, "bad"); }
+}
+function lastLine(msg){ const l = String(msg).split("\n").map(s => s.trim()).filter(Boolean); return l[l.length-1] || "Error"; }
+async function act(el, fn){ setBusy(true); el.classList.remove("err"); try { return await fn(); } catch (e) { el.textContent = lastLine(e.message); el.classList.add("err"); activity("Error: " + lastLine(e.message)); } finally { setBusy(false); } }
+
+/* ---------------- data ---------------- */
+let dataLoaded = false, dataLabel = "";
+function renderData(json){
+  const rows = JSON.parse(json);
+  $("dataRows").innerHTML = rows.length ? rows.map(r => `<tr><td><b>${esc(r.symbol)}</b></td><td>${r.source === "sample" ? "Sample (synthetic)" : "Binance CSV"}</td><td>${fmt(r.candles,0)}</td><td>${esc(r.start)}</td><td>${esc(r.end)}</td><td>${fmt(r.missing,0)}</td><td>${fmt(r.last_close)}</td></tr>`).join("")
+    : `<tr><td colspan="7" class="n">No data loaded yet.</td></tr>`;
+  dataLoaded = rows.length > 0; dataLabel = rows.map(r => r.symbol + (r.source === "sample" ? " (sample)" : "")).join(", ");
+  $("navData").textContent = rows.length ? rows.map(r => r.symbol.replace("USDT","")).join("+") : "–";
+}
+const dmsg = $("dataMsg");
+const loadSample = () => act(dmsg, async () => { dmsg.textContent = "Generating sample data…"; renderData(await call("load_sample", 180)); dmsg.textContent = "Sample data loaded. Open Backtest next."; activity("Sample data loaded"); });
+$("sampleBtn").addEventListener("click", loadSample);
+$("sideSample").addEventListener("click", () => { location.hash = "data"; loadSample(); });
+$("clearBtn").addEventListener("click", () => act(dmsg, async () => { renderData(await call("clear")); dmsg.textContent = ""; activity("Data cleared"); }));
+async function ingest(list){
+  await act(dmsg, async () => {
+    let n = 0; const skipped = [];
+    for (const file of list) {
+      const sym = (file.name.match(/(BTCUSDT|ETHUSDT)/i) || [])[1];
+      if (!sym) { skipped.push(file.name); continue; }
+      const texts = [];
+      if (/\.zip$/i.test(file.name)) { const z = await JSZip.loadAsync(file); for (const name of Object.keys(z.files)) if (/\.csv$/i.test(name)) texts.push([name, await z.files[name].async("string")]); }
+      else texts.push([file.name, await file.text()]);
+      for (const [name, t] of texts) { dmsg.textContent = `Reading ${name}`; renderData(await call("add_csv", sym.toUpperCase(), t, name)); n++; }
+    }
+    dmsg.textContent = `${n} file(s) loaded.` + (skipped.length ? ` Skipped (no BTCUSDT/ETHUSDT in the name): ${skipped.join(", ")}` : ""); activity(`${n} CSV file(s) loaded`);
+  });
+}
+$("files").addEventListener("change", e => { const l = [...e.target.files]; e.target.value = ""; if (l.length) ingest(l); });
+const drop = $("drop");
+drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("hot"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("hot"));
+drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("hot"); if (ready) ingest([...e.dataTransfer.files]); });
+
+/* ---------------- backtest ---------------- */
+const fields = [
+  ["starting_equity","Starting equity ($)",10000,1,v=>v],["risk_per_trade","Risk per trade (%)",0.25,0.05,v=>v/100],
+  ["taker_fee","Taker fee (%)",0.05,0.005,v=>v/100],["slippage_bps","Slippage (bps)",2,0.5,v=>v],
+  ["max_daily_loss","Max daily loss (%)",1,0.1,v=>v/100],["max_drawdown","Max drawdown (%)",5,0.5,v=>v/100],
+  ["max_leverage","Max leverage (≤2)",2,0.5,v=>Math.min(2,Math.max(0.5,v))],["daily_cutoff_utc","Daily cutoff (UTC)","23:45",null,v=>v],
+];
+const saved = store.get("form", {});
+$("form").innerHTML = fields.map(([k,l,d,st]) => `<label>${esc(l)}<input id="f_${k}" ${st===null?'type="text"':`type="number" step="${st}" min="0"`} value="${esc(saved[k] ?? d)}"></label>`).join("");
+function cfg(extra={}){
+  const c = {}, raw = {};
+  for (const [k,,d,st,tr] of fields){ const el = $("f_"+k); raw[k] = el.value; const v = st===null ? el.value.trim() : parseFloat(el.value); c[k] = (st!==null && !isFinite(v)) ? tr(d) : tr(v); }
+  store.set("form", raw); return JSON.stringify({...c, ...extra});
+}
+const STRATS = ["trend","breakout","mean_reversion","momentum","order_flow","hybrid"];
+const palette = () => ({trend: css("--accent"), breakout: css("--cyan"), mean_reversion: css("--amber"), momentum: "#ff6ec7", order_flow: "#30d158", hybrid: "#f5f5f7"});
+$("runBt").addEventListener("click", () => act($("btMsg"), async () => {
+  const m = $("btMsg");
+  if (!dataLoaded) { m.textContent = "Load data in the Data tab first."; m.classList.add("err"); return; }
+  const chosen = [...document.querySelectorAll("#stratChips input:checked")].map(x => x.value);
+  if (!chosen.length) { m.textContent = "Pick at least one strategy."; m.classList.add("err"); return; }
+  store.set("strats", chosen);
+  m.textContent = `Running ${chosen.length} strateg${chosen.length > 1 ? "ies" : "y"} × in-sample, out-of-sample and a cost stress test… (10–90 s)`;
+  const t0 = performance.now();
+  lastReport = JSON.parse(await call("run_compare", cfg({strategies: chosen})));
+  m.textContent = `Done in ${((performance.now()-t0)/1000).toFixed(1)} s · Data: ${dataLabel}`;
+  activity("Backtest complete"); renderReport();
+}));
+{
+  const chosen = new Set(store.get("strats", STRATS));
+  $("stratChips").innerHTML = STRATS.map(n => `<label><input type="checkbox" value="${n}" ${chosen.has(n) ? "checked" : ""}><span class="sdot" style="background:${palette()[n]};margin:0"></span>${n}</label>`).join("");
+  $("wfStrat").innerHTML = STRATS.map(n => `<option value="${n}">${n}</option>`).join("");
+}
+$("wfBtn").addEventListener("click", () => act($("wfMsg"), async () => {
+  const m = $("wfMsg");
+  if (!dataLoaded) { m.textContent = "Load data in the Data tab first."; m.classList.add("err"); return; }
+  const st = $("wfStrat").value; m.textContent = `Walk-forward for ${st}… (about a minute per year of data)`;
+  const t0 = performance.now();
+  const r = JSON.parse(await call("run_walkforward", cfg({strategy: st})));
+  const w = r.walk_forward, a = w.aggregate, sv = r.sensitivity;
+  $("wfOut").hidden = false;
+  $("wfKpi").innerHTML = [["Folds", a.folds], ["Positive folds", `${a.positive_folds} / ${a.folds}`], ["OOS expectancy $", fmt(a.oos_expectancy)], ["Grid positive", `${Math.round(sv.positive_share * 100)}%`]]
+    .map(([k,v]) => `<div><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("");
+  $("wfRows").innerHTML = w.folds.map(f => f.params ? `<tr><td>${esc(f.test_window[0].slice(0,10))} → ${esc(f.test_window[1].slice(0,10))}</td><td>${esc(`stop ${f.params.stop_atr} · ${f.params.reward_risk}R`)}</td><td>${fmt(f.test.total_trades,0)}</td><td class="${(f.test.return_pct||0) >= 0 ? "up" : "dn"}">${fmt(f.test.return_pct)}</td><td>${fmt(f.test.expectancy)}</td><td>${fmt(f.test.max_drawdown_pct)}</td></tr>`
+    : `<tr><td>${esc(f.test[0].slice(0,10))} → ${esc(f.test[1].slice(0,10))}</td><td colspan="5" class="n">${esc(f.note)}</td></tr>`).join("") || `<tr><td colspan="6" class="n">Not enough data for a 90 + 30 day fold. Load at least 4 months.</td></tr>`;
+  $("sensRows").innerHTML = sv.grid.map(g => `<tr><td>${g.stop_atr}</td><td>${g.reward_risk}</td><td>${fmt(g.trades,0)}</td><td class="${g.expectancy > 0 ? "up" : "dn"}">${fmt(g.expectancy)}</td><td>${fmt(g.return_pct)}</td><td>${fmt(g.max_dd_pct)}</td></tr>`).join("");
+  m.textContent = `Done in ${((performance.now()-t0)/1000).toFixed(0)} s · ${dataLabel}`; activity(`Walk-forward: ${st}`);
+}));
+$("rgBtn").addEventListener("click", () => act($("rgMsg"), async () => {
+  const m = $("rgMsg");
+  if (!dataLoaded) { m.textContent = "Load data in the Data tab first."; m.classList.add("err"); return; }
+  m.textContent = "Analysing…";
+  const r = JSON.parse(await call("run_regimes", cfg()));
+  $("rgOut").innerHTML = Object.entries(r).map(([sym, v]) => `<h4 style="margin:16px 0 6px;font-weight:500">${esc(sym)}</h4><table><thead><tr><th>Regime</th><th>Share %</th><th>Avg duration (bars)</th><th>Next 4 bars (bps)</th><th>Next 16 bars (bps)</th><th>Up % (16)</th></tr></thead><tbody>` +
+    Object.entries(v.regimes).sort((a,b) => b[1].share_pct - a[1].share_pct).map(([k, x]) => `<tr><td>${esc(k)}</td><td>${fmt(x.share_pct)}</td><td>${fmt(x.avg_duration_bars,1)}</td><td>${fmt(x.fwd4_mean_bps)}</td><td>${fmt(x.fwd16_mean_bps)}</td><td>${fmt(x.fwd16_up_pct,1)}</td></tr>`).join("") + `</tbody></table>`).join("");
+  m.textContent = "Done"; activity("Regime analysis");
+}));
+function verdictColor(v){ const s = v.join(" "); return s.startsWith("CANDIDATE") ? css("--ok") : /FAIL/.test(s) ? css("--bad") : css("--amber"); }
+function renderReport(){
+  const r = lastReport; $("btOut").hidden = false; const pal = palette(); const sample = Object.values(r.data_source).includes("sample");
+  $("verd").innerHTML = Object.entries(r.strategies).map(([n, s]) => { const o = s.out_of_sample; const w = Math.max(0, Math.min(100, 50 + (o.return_pct || 0) * 5));
+    return `<div class="card vc"><div class="ch"><b><span class="sdot" style="background:${pal[n]}"></span>${esc(n)}</b><span><span class="sdot" style="background:${verdictColor(s.verdict)};margin-right:5px"></span>${esc(s.verdict[0].split(":")[0].split(" (")[0])}</span></div>
+      <span class="big ${(o.return_pct||0) >= 0 ? "" : "dn"}">${(o.return_pct||0) >= 0 ? "+" : ""}${fmt(o.return_pct)}%</span><span class="ln"><i style="width:${w}%"></i></span>
+      <p class="n" style="margin:10px 0 0">out-of-sample · ${fmt(o.total_trades,0)} trades · PF ${fmt(o.profit_factor)} · max DD ${fmt(o.max_drawdown_pct)}%</p>
+      <ul>${s.verdict.map(v => `<li>${esc(v)}</li>`).join("")}${sample ? "<li>This is sample (synthetic) data, so the verdict proves nothing.</li>" : ""}</ul></div>`; }).join("");
+  $("mRows").innerHTML = Object.entries(r.strategies).flatMap(([n, s]) => ["in_sample","out_of_sample"].map(seg => { const m = s[seg];
+    return `<tr><td><b>${esc(n)}</b></td><td>${seg === "in_sample" ? "in-sample" : "out-of-sample"}</td><td>${fmt(m.total_trades,0)}</td><td>${fmt(m.return_pct)}</td><td>${fmt(m.max_drawdown_pct)}</td><td>${fmt(m.profit_factor)}</td><td>${fmt(m.expectancy)}</td><td>${fmt(m.win_rate_pct,1)}</td><td>${fmt(m.sharpe)}</td><td>${fmt(m.total_fees)}</td><td>${seg === "out_of_sample" ? fmt(s.oos_cost_stress_2x.expectancy) : ""}</td></tr>`; })).join("");
+  $("eqLeg").innerHTML = Object.keys(r.curves).map(n => `<span><i style="background:${pal[n]}"></i>${esc(n)}</span>`).join("");
+  const bh = Object.entries(r.baselines.buy_and_hold_oos_pct || {}).map(([k,v]) => `${k} ${fmt(v)}%`).join(", ");
+  $("btFoot").textContent = `Data ${r.data_start.slice(0,10)} to ${r.data_end.slice(0,10)} · split ${r.split_at.slice(0,10)} · fees ${(r.fees.taker*100).toFixed(3)}% + ${r.fees.slippage_bps} bps per fill · buy & hold (out-of-sample, reference only): ${bh || "–"} · ` +
+    (sample ? "Sample data is synthetic, so these results prove nothing." : "CANDIDATE only means the strategy has earned 30 days of paper trading. It is not proof of profit.");
+  drawEquity();
+}
+function setupCanvas(cv){ const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; cv.width = w*dpr; cv.height = h*dpr; const g = cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,h); return [g,w,h]; }
+const ts = s => Date.parse(s.slice(0,16).replace(" ","T")+":00Z");
+const FONT = '12px "Inter Tight", sans-serif';
+function drawEquity(){
+  const r = lastReport, cv = $("eqc"); if (!r || !cv.clientWidth) return;
+  const [g,w,h] = setupCanvas(cv); const pal = palette(); const pad = {l:66,r:10,t:10,b:24};
+  const series = Object.entries(r.curves); const vals = series.flatMap(([,c]) => c.map(p => p[1]));
+  const eq0 = series[0][1][0][1]; let lo = Math.min(eq0, ...vals), hi = Math.max(eq0, ...vals);
+  const span = (hi-lo) || 1; lo -= span*.05; hi += span*.05;
+  const t0 = ts(r.data_start), t1 = ts(r.data_end);
+  const X = t => pad.l + (ts(t) - t0) / (t1 - t0 || 1) * (w - pad.l - pad.r);
+  const Y = v => pad.t + (hi - v) / (hi - lo) * (h - pad.t - pad.b);
+  g.font = FONT; g.fillStyle = css("--ink-3"); g.strokeStyle = css("--line"); g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++){ const v = lo + (hi-lo)*i/4, y = Y(v); g.beginPath(); g.moveTo(pad.l,y); g.lineTo(w-pad.r,y); g.stroke(); g.fillText("$"+Math.round(v).toLocaleString("en-US"), 4, y+4); }
+  g.fillText(r.data_start.slice(0,10), pad.l, h-6); const e = r.data_end.slice(0,10); g.fillText(e, w - pad.r - g.measureText(e).width, h-6);
+  g.setLineDash([4,4]); g.strokeStyle = css("--line-2"); const sx = X(r.split_at); g.beginPath(); g.moveTo(sx,pad.t); g.lineTo(sx,h-pad.b); g.moveTo(pad.l, Y(eq0)); g.lineTo(w-pad.r, Y(eq0)); g.stroke(); g.setLineDash([]);
+  for (const [n,c] of series){ g.strokeStyle = pal[n]; g.lineWidth = 2; g.beginPath(); c.forEach((p,i) => i ? g.lineTo(X(p[0]),Y(p[1])) : g.moveTo(X(p[0]),Y(p[1]))); g.stroke(); }
+}
+const ro = new ResizeObserver(() => { drawEquity(); drawChart(); }); ro.observe(document.body);
+
+/* ---------------- replay ---------------- */
+let cur = 0, sym = "BTCUSDT", timer = null;
+const addMin = (s, m) => new Date(ts(s) + m*60000).toISOString().slice(0,16).replace("T"," ");
+$("rpStrat").value = store.get("rpStrat", "trend");
+$("rpLoad").addEventListener("click", () => act($("rpMsg"), async () => {
+  const m = $("rpMsg"); stop();
+  if (!dataLoaded) { m.textContent = "Load data in the Data tab first."; m.classList.add("err"); return; }
+  store.set("rpStrat", $("rpStrat").value);
+  m.textContent = "The engine is working out every candle's decision…";
+  rp = JSON.parse(await call("run_replay", cfg({active_strategy: $("rpStrat").value, days: +$("rpDays").value})));
+  sym = rp.symbols.includes(sym) ? sym : rp.symbols[0];
+  $("symtabs").innerHTML = rp.symbols.map(s => `<button data-s="${s}" aria-pressed="${s===sym}">${s.replace("USDT","")}</button>`).join("");
+  $("rpSeek").max = rp.candles[rp.symbols[0]].length - 1; cur = 0; $("rpOut").hidden = false;
+  for (const id of ["rpPlay","rpStep","rpEnd"]) $(id).disabled = false;
+  m.textContent = `${rp.strategy} · from ${rp.start} UTC · ${rp.decisions.filter(d=>d.event==="signal").length} signals, ${rp.trades.length} trades. Press Play.`;
+  activity(`Replay ready: ${rp.strategy}`); render();
+}));
+$("symtabs").addEventListener("click", e => { const b = e.target.closest("[data-s]"); if (!b) return; sym = b.dataset.s; for (const x of $("symtabs").children) x.setAttribute("aria-pressed", x.dataset.s === sym); drawChart(); });
+function stop(){ clearInterval(timer); timer = null; $("rpPlay").textContent = "▶ Play"; }
+function tick(){ clearInterval(timer); timer = setInterval(() => { if (!advance()) stop(); }, 1000 / +$("rpSpeed").value); }
+function advance(){ const n = +$("rpSeek").max; if (cur >= n) return false; cur++; render(); return cur < n; }
+$("rpPlay").addEventListener("click", () => { if (timer) return stop(); if (cur >= +$("rpSeek").max) cur = 0; $("rpPlay").textContent = "❚❚ Pause"; tick(); });
+$("rpSpeed").addEventListener("input", () => { if (timer) tick(); });
+$("rpStep").addEventListener("click", () => { stop(); advance(); });
+$("rpEnd").addEventListener("click", () => { stop(); cur = +$("rpSeek").max; render(); });
+$("rpSeek").addEventListener("input", () => { stop(); cur = +$("rpSeek").value; render(); });
+const nowStr = () => addMin(rp.candles[rp.symbols[0]][cur][0], 15);
+const short = s => s.replace("USDT","");
+function render(){
+  if (!rp) return; $("rpSeek").value = cur; const now = nowStr();
+  let eq = rp.starting_equity; for (const [t,v] of rp.equity) { if (t <= now) eq = v; else break; }
+  const closed = rp.trades.filter(t => t.exit_time <= now), open = rp.trades.filter(t => t.entry_time <= now && t.exit_time > now);
+  const net = closed.reduce((a,t) => a + t.net, 0), wins = closed.filter(t => t.net > 0).length;
+  $("clock").innerHTML = [["Replay time (UTC)", now],["Equity", "$" + fmt(eq)],["Realized PnL", `<span class="${net>=0?"up":"dn"}">${net>=0?"+":""}${fmt(net)}</span>`],["Closed trades", closed.length + (closed.length ? ` · ${Math.round(wins/closed.length*100)}% win` : "")],["Open", open.length ? open.map(t => `${short(t.symbol)} ${t.side}`).join(", ") : "None"]]
+    .map(([s,b]) => `<div><small>${esc(s)}</small><b>${b.startsWith("<span") ? b : esc(b)}</b></div>`).join("");
+  const ev = [];
+  for (const d of rp.decisions) if (d.time <= now) ev.push(d.event === "signal"
+    ? {t: d.time, c: d.approved ? css("--ok") : css("--amber"), h: `${short(d.symbol)} ${d.direction} → ${d.approved ? "APPROVED" : "REJECTED"}`, s: d.approved ? `${d.why} · regime ${d.regime} · qty ${fmt(d.qty,3)} · stop ${fmt(d.stop)} · target ${fmt(d.target)}` : `Risk engine: ${d.reason} · ${d.why}`}
+    : {t: d.time, c: css("--amber"), h: `${short(d.symbol)} entry skip`, s: d.reason});
+  for (const t of rp.trades) {
+    if (t.entry_time <= now) ev.push({t: t.entry_time, c: css("--accent"), h: `${short(t.symbol)} ${t.side} entry @ ${fmt(t.entry)}`, s: `qty ${fmt(t.qty,3)} · filled at the next candle's open, with slippage`});
+    if (t.exit_time <= now) ev.push({t: t.exit_time + " ", c: t.net > 0 ? css("--ok") : css("--bad"), h: `${short(t.symbol)} exit (${t.reason}) ${t.net>=0?"+":""}${fmt(t.net)} $`, s: `@ ${fmt(t.exit)} · fees ${fmt(t.fees)} $`});
+  }
+  ev.sort((a,b) => a.t < b.t ? 1 : a.t > b.t ? -1 : 0);
+  $("log").innerHTML = ev.length ? ev.slice(0, 150).map(e => `<li><b><span class="sdot" style="background:${e.c}"></span>${esc(e.h)}</b><span>${esc(e.t.trim().slice(5))}</span><small>${esc(e.s)}</small></li>`).join("") : `<li><small>No signals yet. The bot trades only when every condition is met.</small></li>`;
+  if (cur >= +$("rpSeek").max) {
+    const m = rp.metrics; $("rpMsg").textContent = `Replay finished: ${m.total_trades} trades, net ${fmt(m.net_profit)} $ (${fmt(m.return_pct)}%), max drawdown ${fmt(m.max_drawdown_pct)}%, fees ${fmt(m.total_fees)} $.` + (rp.risk_events.length ? ` Risk events: ${rp.risk_events.map(e => e.kind).join(", ")}.` : "");
+  }
+  drawChart();
+}
+function drawChart(){
+  const cv = $("cc"); if (!rp || !cv.clientWidth) return;
+  const [g,w,h] = setupCanvas(cv); const all = rp.candles[sym]; const vis = Math.max(24, Math.min(96, Math.floor(w / 7)));
+  const end = Math.min(cur, all.length - 1), start = Math.max(0, end - vis + 1); const cs = all.slice(start, end + 1);
+  const now = nowStr(); const open = rp.trades.find(t => t.symbol === sym && t.entry_time <= now && t.exit_time > now);
+  const sig = open ? [...rp.decisions].reverse().find(d => d.symbol === sym && d.event === "signal" && d.approved && d.time <= open.entry_time) : null;
+  let lo = Math.min(...cs.map(c => c[3])), hi = Math.max(...cs.map(c => c[2]));
+  if (sig) { lo = Math.min(lo, sig.stop, sig.target ?? lo); hi = Math.max(hi, sig.stop, sig.target ?? hi); }
+  const sp = (hi - lo) || 1; lo -= sp*.06; hi += sp*.06;
+  const pad = {l:8,r:70,t:10,b:22}, cw = (w - pad.l - pad.r) / vis;
+  const X = i => pad.l + (i + .5) * cw, Y = v => pad.t + (hi - v) / (hi - lo) * (h - pad.t - pad.b);
+  g.font = FONT; g.fillStyle = css("--ink-3"); g.strokeStyle = css("--line"); g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++){ const v = lo + (hi-lo)*i/4, y = Y(v); g.beginPath(); g.moveTo(pad.l,y); g.lineTo(w-pad.r,y); g.stroke(); g.fillText(v >= 1000 ? Math.round(v).toLocaleString("en-US") : v.toFixed(2), w - pad.r + 6, y + 4); }
+  g.fillText(cs[0][0].slice(5) + " → " + cs[cs.length-1][0].slice(5) + " UTC", pad.l, h - 5);
+  const up = css("--ok"), dn = css("--bad");
+  cs.forEach((c,i) => { const [,o,hh,l,cl] = c; g.strokeStyle = g.fillStyle = cl >= o ? up : dn; g.beginPath(); g.moveTo(X(i), Y(hh)); g.lineTo(X(i), Y(l)); g.stroke(); const y1 = Y(Math.max(o,cl)), y2 = Y(Math.min(o,cl)); g.fillRect(X(i) - cw*.35, y1, Math.max(1, cw*.7), Math.max(1, y2 - y1)); });
+  g.strokeStyle = css("--accent"); g.lineWidth = 1.6; g.beginPath(); let st = false; cs.forEach((c,i) => { if (c[5] == null) return; st ? g.lineTo(X(i), Y(c[5])) : g.moveTo(X(i), Y(c[5])); st = true; }); g.stroke();
+  const idx = t => cs.findIndex(c => c[0] === t);
+  for (const t of rp.trades.filter(t => t.symbol === sym && t.entry_time <= now)) {
+    const ie = idx(t.entry_time), col = t.side === "LONG" ? up : dn;
+    if (ie >= 0) { g.fillStyle = "#fff"; g.strokeStyle = col; g.lineWidth = 2; const y = Y(t.entry), d = t.side === "LONG" ? 12 : -12; g.beginPath(); g.moveTo(X(ie), y); g.lineTo(X(ie)-6, y+d); g.lineTo(X(ie)+6, y+d); g.closePath(); g.fill(); g.stroke(); }
+    if (t.exit_time <= now) { let ix = idx(addMin(t.exit_time, -15)); if (ix < 0) ix = idx(t.exit_time); if (ix >= 0) { g.strokeStyle = t.net > 0 ? up : dn; g.lineWidth = 2.2; const y = Y(t.exit); g.beginPath(); g.moveTo(X(ix)-5,y-5); g.lineTo(X(ix)+5,y+5); g.moveTo(X(ix)+5,y-5); g.lineTo(X(ix)-5,y+5); g.stroke(); } }
+  }
+  if (sig) {
+    g.setLineDash([5,4]); g.lineWidth = 1.5;
+    for (const [v,c,l] of [[sig.stop, dn, "stop"], [sig.target, up, "target"], [open.entry, css("--ink"), "entry"]]) { if (v == null) continue; g.strokeStyle = c; g.beginPath(); g.moveTo(pad.l, Y(v)); g.lineTo(w - pad.r, Y(v)); g.stroke(); g.fillStyle = c; g.fillText(l, pad.l + 4, Y(v) - 4); }
+    g.setLineDash([]);
+  }
+  $("rpTitle").textContent = sym + " · 15m";
+}
+
+/* ---------------- tests ---------------- */
+$("testBtn").addEventListener("click", () => act($("testMsg"), async () => {
+  const m = $("testMsg"); m.textContent = "Loading pytest and running the tests…"; const t0 = performance.now();
+  const r = JSON.parse(await call("run_tests"));
+  const out = $("testOut"); out.hidden = false; out.textContent = r.output;
+  const sum = lastLine(r.output).replace(/=/g,"").trim();
+  m.textContent = (r.exit_code === 0 ? "All passed ✓ " : "Some failed ✗ ") + sum + ` (${((performance.now()-t0)/1000).toFixed(0)} s)`;
+  const p = (sum.match(/(\d+) passed/) || [])[1]; $("navTests").textContent = p ? p + "✓" : "✗";
+  if (r.exit_code !== 0) m.classList.add("err"); activity("Tests: " + sum);
+}));
+
+route(); setBusy(true); boot();
+}
+</script>
+</body>
+</html>

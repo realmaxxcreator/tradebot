@@ -1,0 +1,118 @@
+name: tradebot
+
+# Services
+#   db         PostgreSQL + TimescaleDB (private to this network)
+#   paper      paper trader (simulated fills)                 docker compose up -d paper
+#   testnet    Binance TESTNET executor (profile "testnet")   docker compose --profile testnet up -d testnet
+#   collector  WebSocket + REST market data collector (M2)
+#   watchdog   alerts when the trader / collector stop, daily summary
+#   dashboard  Streamlit, bound to 127.0.0.1 only
+#   backup     encrypted daily pg_dump, 14 kept in ./backups
+#   cli        one-off commands: docker compose run --rm cli <command>
+
+x-app: &app
+  build: .
+  env_file: .env
+  environment:
+    TB_DATABASE_URL: postgresql://tradebot:${TB_DB_PASSWORD}@db:5432/tradebot
+  depends_on:
+    db:
+      condition: service_healthy
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+services:
+  db:
+    image: timescale/timescaledb:latest-pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tradebot
+      POSTGRES_PASSWORD: ${TB_DB_PASSWORD:?set TB_DB_PASSWORD in .env}
+      POSTGRES_DB: tradebot
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tradebot -d tradebot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  cli:
+    <<: *app
+    volumes:
+      - ./reports:/app/reports
+      - ./models:/app/models
+    entrypoint: ["python", "-m", "tradebot"]
+    profiles: ["cli"]
+
+  paper:
+    <<: *app
+    restart: unless-stopped
+    environment:
+      TB_DATABASE_URL: postgresql://tradebot:${TB_DB_PASSWORD}@db:5432/tradebot
+      TB_MODE: paper
+    command: ["python", "-m", "tradebot", "paper"]
+    volumes:
+      - ./models:/app/models:ro
+    healthcheck:
+      test: ["CMD", "python", "-m", "tradebot", "health", "--venue", "paper"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 120s
+
+  testnet:
+    <<: *app
+    restart: unless-stopped
+    environment:
+      TB_DATABASE_URL: postgresql://tradebot:${TB_DB_PASSWORD}@db:5432/tradebot
+      TB_MODE: testnet
+    command: ["python", "-m", "tradebot", "testnet"]
+    volumes:
+      - ./models:/app/models:ro
+    profiles: ["testnet"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "tradebot", "health", "--venue", "testnet"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 120s
+
+  collector:
+    <<: *app
+    restart: unless-stopped
+    command: ["python", "-m", "tradebot", "collect"]
+
+  watchdog:
+    <<: *app
+    restart: unless-stopped
+    command: ["python", "-m", "tradebot", "watchdog"]
+
+  dashboard:
+    <<: *app
+    restart: unless-stopped
+    command: ["streamlit", "run", "dashboard/app.py", "--server.address=0.0.0.0", "--server.port=8501",
+              "--server.headless=true", "--browser.gatherUsageStats=false"]
+    ports:
+      - "127.0.0.1:8501:8501"     # localhost only; on a server use an SSH tunnel
+
+  backup:
+    image: timescale/timescaledb:latest-pg16
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: tradebot
+      PGDATABASE: tradebot
+      PGPASSWORD: ${TB_DB_PASSWORD}
+      TB_BACKUP_PASSPHRASE: ${TB_BACKUP_PASSPHRASE:?set TB_BACKUP_PASSPHRASE in .env}
+    volumes:
+      - ./backups:/backups
+      - ./scripts/backup.sh:/backup.sh:ro
+    entrypoint: ["sh", "/backup.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
