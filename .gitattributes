@@ -1,0 +1,5 @@
+# Keep Unix line endings on Windows checkouts: Linux containers run these files
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.zip binary
