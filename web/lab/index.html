@@ -78,6 +78,7 @@ input[type=range]{accent-color:var(--accent)}
     <span><b>Tradebot</b><small>Paper only · BTC / ETH</small></span>
   </div>
   <nav class="nav" id="nav">
+    <a href="#live"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2"/><path d="M4.5 4.5a5 5 0 000 7M11.5 4.5a5 5 0 010 7M2.5 2.5a8 8 0 000 11M13.5 2.5a8 8 0 010 11"/></svg>Live paper<em id="navLive">–</em></a>
     <a href="#overview"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 13.5h12M4 11V7M8 11V3.5M12 11V6"/></svg>Overview</a>
     <a href="#data"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="8" cy="3.5" rx="5.5" ry="2"/><path d="M2.5 3.5v9c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2v-9M2.5 8c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2"/></svg>Data<em id="navData">–</em></a>
     <a href="#backtest"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 12l3.5-4 3 2.5L14 4"/><path d="M10.5 4H14v3.5"/></svg>Backtest</a>
@@ -143,6 +144,48 @@ input[type=range]{accent-color:var(--accent)}
 @media(max-width:1000px){.row3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.row3>.card:first-child{grid-column:1/-1}}
 @media(max-width:640px){.kpis{grid-template-columns:1fr 1fr}.kpi:nth-child(3){border-left:0;padding-left:0}.row3{grid-template-columns:minmax(0,1fr)}}
 </style>
+<style>
+.lvwarn{display:flex;gap:10px;align-items:flex-start;background:var(--accent-soft);border:1px solid rgba(143,107,240,.35);border-radius:14px;padding:12px 14px;color:var(--ink-2);font-size:14px;margin-bottom:16px}
+.lvwarn b{color:var(--ink)}
+.lvbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:6px}
+.lvgrid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;margin-top:16px}
+.lvgrid>.card{min-width:0}
+.mkt{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.mkt div{background:var(--panel);border:1px solid var(--panel-line);border-radius:12px;padding:10px 12px}
+.mkt small{display:block;color:var(--ink-3);font-size:12.5px}.mkt b{font-weight:500;font-size:17px;font-variant-numeric:tabular-nums}
+.halt{border-color:rgba(255,69,58,.45);background:rgba(255,69,58,.08);color:#ffb3ad}
+@media(max-width:1000px){.lvgrid{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="view" id="v-live">
+  <div class="pagehead"><h1>Live paper trading</h1><p>Runs on real Binance prices with pretend money. Every time this page is open it fetches the latest real 15-minute candles and replays everything since your last visit, minute for minute, through the same strategy, risk rules and fill logic as the full system. Closing the page loses nothing: the next visit catches up.</p></div>
+  <div class="lvwarn"><span aria-hidden="true">●</span><span><b>Pretend money only.</b> No Binance account or keys are used. Prices come straight from Binance to your browser.</span></div>
+  <div id="lvStart" class="card" hidden>
+    <div class="ch"><b>Start your paper account</b><span>takes a few seconds</span></div>
+    <div class="ctrl" style="margin-top:8px">
+      <label>Strategy<select id="lvStrat"><option value="trend">trend</option><option value="breakout">breakout</option><option value="mean_reversion">mean_reversion</option><option value="momentum">momentum</option><option value="order_flow">order_flow</option><option value="hybrid">hybrid</option></select></label>
+      <label>Starting balance (USDT)<input id="lvEq" type="number" min="100" step="100" value="10000"></label>
+      <button class="btn acc" id="lvGo" disabled>Start paper trading</button>
+    </div>
+    <p class="n" style="margin:12px 0 0">Trading starts from the current 15-minute candle. Results build up from here: the spec asks for at least 30 days and 100 trades before anyone thinks about real money.</p>
+  </div>
+  <div id="lvAcc" hidden>
+    <div class="lvbar"><span class="n" id="lvHead"></span><span class="sp"></span><button class="btn" id="lvRefresh" disabled>Refresh now</button><button class="btn" id="lvExport">Export backup</button><button class="btn" id="lvImportBtn">Restore backup</button><input type="file" id="lvImport" accept=".json,application/json" hidden><button class="btn" id="lvReset">Reset account</button></div>
+    <div class="msg" id="lvMsg"></div>
+    <div class="card halt" id="lvHalt" hidden></div>
+    <div class="kp2" id="lvKpis"></div>
+    <div class="lvgrid">
+      <div class="card"><div class="ch"><b>Balance over time</b><span id="lvSince"></span></div><canvas id="lvChart" style="height:260px;width:100%"></canvas></div>
+      <div class="card"><div class="ch"><b>Market now</b><span>last closed candle</span></div><div class="mkt" id="lvMkt"></div>
+        <div class="ch" style="margin-top:16px"><b>Open now</b></div><div class="scroll"><table><thead><tr><th>Coin</th><th>Side</th><th>Entry</th><th>Stop</th><th>Target</th><th>P&amp;L</th></tr></thead><tbody id="lvOpen"></tbody></table></div></div>
+    </div>
+    <div class="lvgrid">
+      <div class="card"><div class="ch"><b>Trades</b><span>newest first</span></div><div class="scroll"><table><thead><tr><th>Closed</th><th>Coin</th><th>Side</th><th>Entry</th><th>Exit</th><th>Why</th><th>Net</th></tr></thead><tbody id="lvTrades"></tbody></table></div></div>
+      <div class="card"><div class="ch"><b>Signals and risk decisions</b><span>newest first</span></div><ul class="list" id="lvDec"></ul></div>
+    </div>
+    <div class="card" id="lvHist" hidden style="margin-top:16px"></div>
+  </div>
+</section>
+
 <section class="view" id="v-overview">
   <div class="hero">
     <span class="chip"><i></i>Binance USDⓈ-M · paper trading only</span>
@@ -301,20 +344,21 @@ $("t0").textContent = hhmm();
 function activity(text){ const li = document.createElement("li"); const s = document.createElement("span"); s.textContent = text; const t = document.createElement("time"); t.textContent = hhmm(); li.append(s, t); const f = $("feed"); f.prepend(li); while (f.children.length > 9) f.lastChild.remove(); }
 
 /* ---------------- routing + sidebar ---------------- */
-const views = {overview:"Overview", data:"Data", backtest:"Backtest", replay:"Paper replay", tests:"Tests", code:"Code", guide:"Guide A–Z"};
+const views = {live:"Live paper", overview:"Overview", data:"Data", backtest:"Backtest", replay:"Paper replay", tests:"Tests", code:"Code", guide:"Guide A–Z"};
 let lastReport = null, rp = null;
 function closeSide(){ $("side").classList.remove("open"); $("scrim").classList.remove("open"); }
 function route(){
-  const h = location.hash.slice(1); const v = views[h] ? h : (h === "deploy" ? "overview" : "overview");
+  const h = location.hash.slice(1); const v = views[h] ? h : (h === "deploy" ? "overview" : "live");
   for (const k in views) $("v-"+k).classList.toggle("on", k === v);
   for (const a of $("nav").children) { if (a.getAttribute("href") === "#"+v) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); }
   $("viewTitle").textContent = views[v];
   const cta = $("topCta");
-  if (v === "backtest") { cta.textContent = "Open replay"; cta.href = "#replay"; } else if (v === "data") { cta.textContent = "Run backtest"; cta.href = "#backtest"; } else if (v === "overview") { cta.textContent = "Get started"; cta.href = "#data"; } else { cta.textContent = "Run backtest"; cta.href = "#backtest"; }
+  if (v === "live") { cta.textContent = "Backtest"; cta.href = "#backtest"; } else if (v === "backtest") { cta.textContent = "Open replay"; cta.href = "#replay"; } else if (v === "data") { cta.textContent = "Run backtest"; cta.href = "#backtest"; } else if (v === "overview") { cta.textContent = "Get started"; cta.href = "#data"; } else { cta.textContent = "Run backtest"; cta.href = "#backtest"; }
   closeSide();
   if (h === "deploy") $("deploy").scrollIntoView(); else window.scrollTo(0,0);
   if (v === "backtest") drawEquity();
   if (v === "replay") drawChart();
+  if (v === "live") drawLive();
 }
 addEventListener("hashchange", route);
 $("menuBtn").addEventListener("click", () => { $("side").classList.add("open"); $("scrim").classList.add("open"); });
@@ -486,7 +530,7 @@ self.onmessage = async (e) => {
 let worker, seq = 0, ready = false; const pending = new Map();
 function call(fn, ...args){ return new Promise((res, rej) => { const id = ++seq; pending.set(id, {res, rej}); worker.postMessage({id, fn, args}); }); }
 function engineState(text, state){ $("engine").textContent = text; $("engDot").className = "dot" + (state ? " " + state : ""); $("liveDot").className = state || ""; $("liveTxt").textContent = state === "ok" ? "Engine ready" : state === "bad" ? "Engine error" : "Engine loading"; }
-function setBusy(b){ for (const id of ["sampleBtn","sideSample","clearBtn","runBt","rpLoad","testBtn","files","wfBtn","rgBtn"]) $(id).disabled = b || !ready; }
+function setBusy(b){ for (const id of ["sampleBtn","sideSample","clearBtn","runBt","rpLoad","testBtn","files","wfBtn","rgBtn","lvGo","lvRefresh"]) $(id).disabled = b || !ready; }
 async function boot(){
   try {
     worker = new Worker(URL.createObjectURL(new Blob([workerSrc], {type: "text/javascript"})));
@@ -499,7 +543,7 @@ async function boot(){
     worker.onerror = e => engineState("Engine error: " + (e.message || "worker failed") + ". Reload the page.", "bad");
     const f = await filesReady;
     const ver = await new Promise((res, rej) => { const id = ++seq; pending.set(id, {res, rej}); worker.postMessage({id, fn: "init", args: {files: f}}); });
-    ready = true; engineState("Python " + ver + " · engine ready", "ok"); setBusy(false); activity("Engine ready");
+    ready = true; engineState("Python " + ver + " · engine ready", "ok"); setBusy(false); activity("Engine ready"); liveRefresh();
   } catch (err) { engineState("The engine did not start: " + err.message, "bad"); }
 }
 function lastLine(msg){ const l = String(msg).split("\n").map(s => s.trim()).filter(Boolean); return l[l.length-1] || "Error"; }
@@ -509,7 +553,7 @@ async function act(el, fn){ setBusy(true); el.classList.remove("err"); try { ret
 let dataLoaded = false, dataLabel = "";
 function renderData(json){
   const rows = JSON.parse(json);
-  $("dataRows").innerHTML = rows.length ? rows.map(r => `<tr><td><b>${esc(r.symbol)}</b></td><td>${r.source === "sample" ? "Sample (synthetic)" : "Binance CSV"}</td><td>${fmt(r.candles,0)}</td><td>${esc(r.start)}</td><td>${esc(r.end)}</td><td>${fmt(r.missing,0)}</td><td>${fmt(r.last_close)}</td></tr>`).join("")
+  $("dataRows").innerHTML = rows.length ? rows.map(r => `<tr><td><b>${esc(r.symbol)}</b></td><td>${r.source === "sample" ? "Sample (synthetic)" : r.source === "binance" ? "Binance live" : "Binance CSV"}</td><td>${fmt(r.candles,0)}</td><td>${esc(r.start)}</td><td>${esc(r.end)}</td><td>${fmt(r.missing,0)}</td><td>${fmt(r.last_close)}</td></tr>`).join("")
     : `<tr><td colspan="7" class="n">No data loaded yet.</td></tr>`;
   dataLoaded = rows.length > 0; dataLabel = rows.map(r => r.symbol + (r.source === "sample" ? " (sample)" : "")).join(", ");
   $("navData").textContent = rows.length ? rows.map(r => r.symbol.replace("USDT","")).join("+") : "–";
@@ -630,7 +674,7 @@ function drawEquity(){
   g.setLineDash([4,4]); g.strokeStyle = css("--line-2"); const sx = X(r.split_at); g.beginPath(); g.moveTo(sx,pad.t); g.lineTo(sx,h-pad.b); g.moveTo(pad.l, Y(eq0)); g.lineTo(w-pad.r, Y(eq0)); g.stroke(); g.setLineDash([]);
   for (const [n,c] of series){ g.strokeStyle = pal[n]; g.lineWidth = 2; g.beginPath(); c.forEach((p,i) => i ? g.lineTo(X(p[0]),Y(p[1])) : g.moveTo(X(p[0]),Y(p[1]))); g.stroke(); }
 }
-const ro = new ResizeObserver(() => { drawEquity(); drawChart(); }); ro.observe(document.body);
+const ro = new ResizeObserver(() => { drawEquity(); drawChart(); drawLive(); }); ro.observe(document.body);
 
 /* ---------------- replay ---------------- */
 let cur = 0, sym = "BTCUSDT", timer = null;
@@ -712,6 +756,145 @@ function drawChart(){
   }
   $("rpTitle").textContent = sym + " · 15m";
 }
+
+/* ---------------- live paper trading ---------------- */
+// Prices come from Binance's public USD-M futures API straight to this browser (Binance allows
+// cross-origin reads of public market data). The engine replays every closed 15m candle since the
+// account start, so a visit after a break catches up with exactly what a non-stop bot would have done.
+const FAPI = "https://fapi.binance.com", LIVE_SYMS = ["BTCUSDT","ETHUSDT"], WARM_DAYS = 30, BAR = 900000;
+let live = store.get("live", null), liveOut = null, liveBusy = false;
+const iso = ms => new Date(ms).toISOString().slice(0,16).replace("T"," ");
+const money = v => (v < 0 ? "−$" : "$") + fmt(Math.abs(v));
+const signed = v => `<span class="${v > 0 ? "up" : v < 0 ? "dn" : ""}">${v > 0 ? "+" : ""}${money(v).replace("−","-")}</span>`;
+
+async function getJSON(url){
+  let r; try { r = await fetch(url); } catch { throw new Error("Could not reach Binance. Check the internet connection and try again."); }
+  if (!r.ok) throw new Error(r.status === 451 || r.status === 403 ? "Binance refused this location (" + r.status + "). Binance does not serve some countries, the US included." : "Binance answered " + r.status + ". Try again in a minute.");
+  return r.json();
+}
+async function fetchKlines(sym, fromMs){
+  let out = [], t = fromMs; const now = Date.now();
+  for (let i = 0; i < 60 && t < now; i++){
+    const rows = await getJSON(`${FAPI}/fapi/v1/klines?symbol=${sym}&interval=15m&startTime=${t}&limit=1500`);
+    if (!rows.length) break; out = out.concat(rows); t = rows[rows.length-1][0] + BAR; if (rows.length < 1500) break;
+  }
+  return out;
+}
+async function fetchFunding(sym, fromMs){
+  let out = [], t = fromMs;
+  for (let i = 0; i < 10; i++){ const rows = await getJSON(`${FAPI}/fapi/v1/fundingRate?symbol=${sym}&startTime=${t}&limit=1000`); out = out.concat(rows); if (rows.length < 1000) break; t = rows[rows.length-1].fundingTime + 1; }
+  return out;
+}
+function saveLive(){ store.set("live", live); }
+function showLive(){
+  $("lvStart").hidden = !!live; $("lvAcc").hidden = !live;
+  $("navLive").textContent = live ? (liveOut && !liveOut.waiting ? (liveOut.equity_now >= live.equity ? "+" : "") + fmt(100*(liveOut.equity_now/live.equity-1),1) + "%" : "on") : "–";
+}
+$("lvStrat").value = store.get("lvStrat", "trend");
+$("lvGo").addEventListener("click", () => {
+  const eq = Math.max(100, +$("lvEq").value || 10000);
+  live = {start: iso(Math.floor(Date.now()/BAR)*BAR), strategy: $("lvStrat").value, equity: eq, created: iso(Date.now()), version: null, history: [], snapshot: null};
+  store.set("lvStrat", live.strategy); saveLive(); showLive(); activity("Paper account started: " + live.strategy); liveRefresh();
+});
+$("lvRefresh").addEventListener("click", () => liveRefresh(true));
+$("lvReset").addEventListener("click", () => {
+  if (!confirm("Delete this paper account and all its results? This cannot be undone. Export a backup first if you want to keep them.")) return;
+  live = null; liveOut = null; store.set("live", null); showLive(); activity("Paper account reset");
+});
+$("lvExport").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify({kind: "tradebot-live-paper", saved: iso(Date.now()), account: live, last: liveOut}, null, 1)], {type: "application/json"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "tradebot-paper-backup-" + new Date().toISOString().slice(0,10) + ".json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
+$("lvImportBtn").addEventListener("click", () => $("lvImport").click());
+$("lvImport").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const d = JSON.parse(await f.text()); if (d.kind !== "tradebot-live-paper" || !d.account || !d.account.start) throw new Error("not a Tradebot paper backup");
+    if (live && !confirm("Replace the current paper account with this backup?")) return;
+    live = d.account; liveOut = null; saveLive(); showLive(); activity("Backup restored"); liveRefresh(true);
+  } catch (err) { $("lvMsg").textContent = "Could not restore: " + err.message; $("lvMsg").classList.add("err"); }
+  e.target.value = "";
+});
+
+async function liveRefresh(manual){
+  showLive();
+  if (!live || liveBusy || !ready) return;
+  liveBusy = true; const m = $("lvMsg"); m.classList.remove("err"); $("lvRefresh").disabled = true;
+  try {
+    const now = Date.now(), from = ts(live.start) - WARM_DAYS*864e5;
+    for (const s of LIVE_SYMS){
+      m.textContent = "Fetching real " + s.replace("USDT","") + " prices from Binance…";
+      await call("live_set_klines", s, JSON.stringify(await fetchKlines(s, from)), now);
+      await call("live_set_funding", s, JSON.stringify(await fetchFunding(s, from)));
+    }
+    renderData(await call("summary"));
+    m.textContent = "Replaying every closed candle since " + live.start + " UTC…";
+    let out = JSON.parse(await call("run_live", JSON.stringify({start: live.start, active_strategy: live.strategy, starting_equity: live.equity})));
+    if (live.version && out.strategy !== live.version && live.snapshot) {
+      // The strategy code changed. Keep the old version's results exactly as they were and continue
+      // with the new version from now, starting from the old balance. Nothing is rewritten silently.
+      live.history.push({version: live.version, start: live.start, end: live.snapshot.as_of, equity_start: live.equity,
+                         equity_end: live.snapshot.equity_now, trades: live.snapshot.trades});
+      live.equity = live.snapshot.equity_now; live.start = iso(Math.floor(Date.now()/BAR)*BAR); live.version = null;
+      activity("Strategy updated to " + out.strategy + ": earlier results kept");
+      out = JSON.parse(await call("run_live", JSON.stringify({start: live.start, active_strategy: live.strategy, starting_equity: live.equity})));
+    }
+    live.version = out.strategy;
+    if (!out.waiting) live.snapshot = {as_of: out.as_of, equity_now: out.equity_now, trades: out.trades};
+    saveLive(); liveOut = out; renderLive();
+    const next = (Math.floor(Date.now()/BAR)+1)*BAR;
+    m.textContent = "Updated " + hhmm() + " · next 15-minute candle closes at " + new Date(next).toTimeString().slice(0,5) + (manual ? "" : " · refreshes by itself while this page is open");
+  } catch (e) { m.textContent = lastLine(e.message); m.classList.add("err"); activity("Live: " + lastLine(e.message)); }
+  finally { liveBusy = false; $("lvRefresh").disabled = !ready; showLive(); }
+}
+// refresh when a new candle has closed (checked every minute) and when the page comes back into view
+setInterval(() => { if (live && liveOut && !document.hidden && Date.now() >= (Math.floor(Date.now()/BAR))*BAR + 20000 && (!liveOut.as_of || ts(liveOut.as_of) < Math.floor(Date.now()/BAR)*BAR)) liveRefresh(); }, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && live && liveOut && ts(liveOut.as_of || live.start) < Math.floor(Date.now()/BAR)*BAR) liveRefresh(); });
+
+function renderLive(){
+  const o = liveOut; if (!o || !live) return;
+  const m = o.metrics || {}, rs = o.risk_state || {};
+  $("lvHead").textContent = `${o.strategy} · started ${live.start} UTC · balance at start ${money(live.equity)}`;
+  const ret = 100*(o.equity_now/live.equity - 1);
+  $("lvKpis").innerHTML = o.waiting
+    ? `<div><small>Balance</small><b>${money(o.equity_now)}</b></div><div><small>Status</small><b>Waiting for the first candle</b></div><div><small>Trades</small><b>0</b></div><div><small>Started</small><b>${esc(live.start.slice(11))} UTC</b></div><div><small>Strategy</small><b>${esc(o.strategy)}</b></div>`
+    : `<div><small>Balance (incl. open trades)</small><b>${money(o.equity_now)}</b></div>
+       <div><small>Today (UTC)</small><b>${signed(o.pnl_today)}</b></div>
+       <div><small>This week</small><b>${signed(o.pnl_week)}</b></div>
+       <div><small>Total</small><b class="${ret >= 0 ? "up" : "dn"}">${ret >= 0 ? "+" : ""}${fmt(ret)}%</b></div>
+       <div><small>Trades · win rate · max drawdown</small><b>${o.trades.length} · ${m.total_trades ? fmt(m.win_rate_pct,0) + "%" : "–"} · ${fmt(m.max_drawdown_pct,1)}%</b></div>`;
+  const halt = rs.halted ? "Trading is stopped: " + esc(rs.halt_reason || "risk limit") + ". The bot will not open new trades until the account is reset (the spec requires a manual decision after a drawdown stop)."
+             : rs.disabled_until_next_day ? "Daily loss limit reached: no new trades until tomorrow (UTC). This is the safety brain working." : "";
+  $("lvHalt").hidden = !halt; $("lvHalt").innerHTML = halt;
+  $("lvSince").textContent = o.as_of ? "to " + o.as_of + " UTC" : "";
+  $("lvMkt").innerHTML = Object.entries(o.market || {}).map(([s, x]) => `<div><small>${esc(s.replace("USDT",""))} · ${esc(x.regime.replace("_"," "))} · ${esc(x.volatility)} volatility</small><b>$${fmt(x.close)}</b></div>`).join("");
+  const opens = (o.open_positions || []).map(p => `<tr><td>${esc(p.symbol.replace("USDT",""))}</td><td class="${p.side === "LONG" ? "up" : "dn"}">${p.side === "LONG" ? "Long" : "Short"}</td><td>${fmt(p.entry_price)}</td><td>${fmt(p.stop)}</td><td>${p.target == null ? "–" : fmt(p.target)}</td><td>${signed(p.unrealized)}</td></tr>`);
+  const pend = (o.pending || []).map(p => `<tr><td>${esc(p.symbol.replace("USDT",""))}</td><td>${p.side === "LONG" ? "Long" : "Short"}</td><td colspan="4" class="n">Approved · enters at ${esc(p.fills_at.slice(11))} UTC open</td></tr>`);
+  $("lvOpen").innerHTML = opens.concat(pend).join("") || `<tr><td colspan="6" class="n">No open trades. No trade is better than a bad trade.</td></tr>`;
+  const why = {stop: "Stop-loss", target: "Target", daily_cutoff: "23:45 close", time_exit: "Time limit"};
+  $("lvTrades").innerHTML = (o.trades || []).slice().reverse().slice(0, 60).map(t => `<tr><td>${esc(t.exit_time.slice(5))}</td><td>${esc(t.symbol.replace("USDT",""))}</td><td class="${t.side === "LONG" ? "up" : "dn"}">${t.side === "LONG" ? "Long" : "Short"}</td><td>${fmt(t.entry)}</td><td>${fmt(t.exit)}</td><td>${esc(why[t.reason] || t.reason)}</td><td>${signed(t.net)}</td></tr>`).join("") || `<tr><td colspan="7" class="n">No closed trades yet.</td></tr>`;
+  $("lvDec").innerHTML = (o.recent_decisions || []).slice().reverse().slice(0, 14).map(d => d.event === "signal"
+    ? `<li><b>${esc(d.symbol.replace("USDT",""))} ${d.direction === "LONG" ? "long" : "short"} idea · ${d.approved ? '<span class="up">approved</span>' : '<span class="dn">rejected</span>'}</b><span>${esc(d.time.slice(5))}</span><small>${esc(d.why || "")}${d.approved ? "" : " · " + esc(d.reason || "")}</small></li>`
+    : `<li><b>${esc(d.symbol.replace("USDT",""))} entry skipped</b><span>${esc(d.time.slice(5))}</span><small>${esc(d.reason || "")}</small></li>`).join("") || `<li><b>No signals yet</b><span></span><small>The bot only trades when the market fits the strategy.</small></li>`;
+  const h = live.history || [];
+  $("lvHist").hidden = !h.length;
+  $("lvHist").innerHTML = h.length ? `<div class="ch"><b>Earlier strategy versions</b><span>kept as they were</span></div><div class="scroll"><table><thead><tr><th>Version</th><th>From</th><th>To</th><th>Trades</th><th>Balance</th></tr></thead><tbody>${h.map(x => `<tr><td>${esc(x.version)}</td><td>${esc(x.start)}</td><td>${esc(x.end)}</td><td>${x.trades.length}</td><td>${money(x.equity_start)} → ${money(x.equity_end)}</td></tr>`).join("")}</tbody></table></div>` : "";
+  drawLive();
+}
+function drawLive(){
+  const o = liveOut, cv = $("lvChart"); if (!o || !cv || !cv.clientWidth || $("lvAcc").hidden) return;
+  const [g,w,h] = setupCanvas(cv); const pad = {l:66,r:10,t:10,b:24};
+  const c = o.equity && o.equity.length ? o.equity : [[live.start, live.equity]];
+  const eq0 = live.equity; const vals = c.map(p => p[1]);
+  let lo = Math.min(eq0, ...vals), hi = Math.max(eq0, ...vals); const span = (hi-lo) || eq0*0.01; lo -= span*.08; hi += span*.08;
+  const t0 = ts(c[0][0]), t1 = ts(c[c.length-1][0]);
+  const X = t => pad.l + (ts(t) - t0) / ((t1 - t0) || 1) * (w - pad.l - pad.r), Y = v => pad.t + (hi - v) / (hi - lo) * (h - pad.t - pad.b);
+  g.font = FONT; g.fillStyle = css("--ink-3"); g.strokeStyle = css("--line"); g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++){ const v = lo + (hi-lo)*i/4, y = Y(v); g.beginPath(); g.moveTo(pad.l,y); g.lineTo(w-pad.r,y); g.stroke(); g.fillText("$"+Math.round(v).toLocaleString("en-US"), 4, y+4); }
+  g.fillText(c[0][0].slice(5), pad.l, h-6); const e = c[c.length-1][0].slice(5); g.fillText(e, w - pad.r - g.measureText(e).width, h-6);
+  g.setLineDash([4,4]); g.strokeStyle = css("--line-2"); g.beginPath(); g.moveTo(pad.l, Y(eq0)); g.lineTo(w-pad.r, Y(eq0)); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = css("--accent"); g.lineWidth = 2; g.beginPath(); c.forEach((p,i) => i ? g.lineTo(X(p[0]),Y(p[1])) : g.moveTo(X(p[0]),Y(p[1]))); g.stroke();
+}
+showLive();
 
 /* ---------------- tests ---------------- */
 $("testBtn").addEventListener("click", () => act($("testMsg"), async () => {

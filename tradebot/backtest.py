@@ -34,6 +34,9 @@ class BacktestResult:
     metrics: dict
     risk_events: list = field(default_factory=list)
     decisions: list = field(default_factory=list)   # every signal and what the risk engine said
+    open_positions: list = field(default_factory=list)  # only with close_at_end=False (live paper)
+    pending_entries: list = field(default_factory=list)
+    risk_state: dict = field(default_factory=dict)
 
 
 def dataset_hash(frames: dict[str, pd.DataFrame]) -> str:
@@ -47,8 +50,11 @@ def dataset_hash(frames: dict[str, pd.DataFrame]) -> str:
 
 def run_backtest(features: dict[str, pd.DataFrame], strategy: Strategy, s: Settings,
                  funding: dict[str, pd.Series] | None = None, start: datetime | None = None,
-                 end: datetime | None = None, record_decisions: bool = False) -> BacktestResult:
-    """features: symbol -> output of features.build(), indexed by candle open_time."""
+                 end: datetime | None = None, record_decisions: bool = False,
+                 close_at_end: bool = True) -> BacktestResult:
+    """features: symbol -> output of features.build(), indexed by candle open_time.
+    close_at_end=False is the live-paper mode: positions still open at the last closed candle stay
+    open (reported in open_positions, marked to the last close) instead of being closed as end_of_data."""
     funding = funding or {}
     feats = {sym: prepare(df) for sym, df in features.items()}
     bar = pd.Timedelta(milliseconds=TF_MS[s.signal_tf])
@@ -156,15 +162,30 @@ def run_backtest(features: dict[str, pd.DataFrame], strategy: Strategy, s: Setti
         curve[t + bar] = risk.state.equity + mtm
 
     last_t = all_times[-1]
-    for sym, p in list(open_pos.items()):
-        close(p, rows[sym][last_t]["close"], last_t + bar, "end_of_data")
-    if all_times:
+    still_open, still_pending = [], []
+    if close_at_end:
+        for sym, p in list(open_pos.items()):
+            close(p, rows[sym][last_t]["close"], last_t + bar, "end_of_data")
         curve[last_t + bar] = risk.state.equity
+    else:
+        for sym, p in open_pos.items():
+            px = rows[sym][last_t]["close"]
+            still_open.append({"symbol": sym, "side": p.side, "strategy": p.strategy, "qty": p.qty,
+                               "entry_price": p.entry_price, "entry_time": p.entry_time, "stop": p.stop,
+                               "target": p.target, "last_price": px, "funding": p.funding,
+                               "unrealized": p.unrealized(px) + p.funding - p.entry_fee,
+                               "bars_held": p.bars_held, "max_hold_bars": p.max_hold_bars,
+                               "regime": p.meta.get("regime")})
+        for sym, (sig, qty) in pending.items():
+            still_pending.append({"symbol": sym, "side": sig.direction, "qty": qty, "stop": sig.stop,
+                                  "target": sig.target, "entry_ref": sig.entry_ref,
+                                  "fills_at": last_t + bar})
 
     tdf = pd.DataFrame(trades)
     eq = pd.Series(curve).sort_index()
+    risk_state = risk.state.to_dict()
     return BacktestResult(strategy.name, strategy.version, tdf, eq, compute_metrics(tdf, eq, s),
-                          risk.state.events, decisions)
+                          risk.state.events, decisions, still_open, still_pending, risk_state)
 
 
 def compute_metrics(trades: pd.DataFrame, equity: pd.Series, s: Settings) -> dict:

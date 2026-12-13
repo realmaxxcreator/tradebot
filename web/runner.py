@@ -242,3 +242,99 @@ def run_tests() -> str:
     with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
         code = pytest.main(["-q", "-p", "no:cacheprovider", "--color=no", "-rs", "tests"])
     return json.dumps({"exit_code": int(code), "output": buf.getvalue()})
+
+
+# ---------------------------------------------------------------------------------------------------
+# Live paper trading in the browser.
+# The page fetches real Binance USD-M candles and funding from the visitor's own connection (Binance
+# allows cross-origin reads of its public market data) and hands them here. run_live() replays every
+# CLOSED 15-minute candle since the account's start through the same strategy, risk and fill logic as
+# the backtester and the server paper trader. Positions still open at the last closed candle stay open.
+# Because the replay only ever uses candles that had closed at each decision time, catching up after
+# the page was closed gives the same trades a non-stop paper trader would have made on the same data.
+# ---------------------------------------------------------------------------------------------------
+FUNDING: dict[str, pd.Series] = {}
+
+
+def live_set_klines(symbol: str, klines_json: str, now_ms: int) -> str:
+    """REST /fapi/v1/klines rows (15m). Only candles closed before now_ms are kept."""
+    rows = json.loads(klines_json)
+    if not rows:
+        raise ValueError(f"{symbol}: Binance returned no candles")
+    df = pd.DataFrame([r[:12] for r in rows], columns=KCOLS)
+    df = df[df["close_time"] < int(now_ms)]
+    df["open_time"] = pd.to_datetime(df["open_time"].astype("int64"), unit="ms", utc=True)
+    df["close_time"] = pd.to_datetime(df["close_time"].astype("int64"), unit="ms", utc=True)
+    for c in ["open", "high", "low", "close", "volume", "quote_volume", "taker_buy_base", "taker_buy_quote"]:
+        df[c] = df[c].astype(float)
+    df["trades"] = df["trades"].astype("int64")
+    df = df.drop(columns=["ignore"]).set_index("open_time").sort_index()
+    df = df[~df.index.duplicated(keep="last")]
+    DATA[symbol] = df
+    DATA_SOURCE[symbol] = "binance"
+    return summary()
+
+
+def live_set_funding(symbol: str, funding_json: str) -> int:
+    rows = json.loads(funding_json)
+    if rows:
+        idx = pd.to_datetime([int(r["fundingTime"]) for r in rows], unit="ms", utc=True)
+        FUNDING[symbol] = pd.Series([float(r["fundingRate"]) for r in rows], index=idx).sort_index()
+    return len(rows)
+
+
+def _t(x) -> str:
+    return str(pd.Timestamp(x))[:16]
+
+
+def run_live(cfg_json: str) -> str:
+    from tradebot.regime import classify
+    cfg = json.loads(cfg_json)
+    s = _settings(cfg)
+    start = pd.Timestamp(cfg["start"])
+    if start.tz is None:
+        start = start.tz_localize("UTC")
+    feats = _features(s)
+    strat = get_strategy(s.active_strategy)
+    market = {}
+    for sym in s.symbols:
+        row = feats[sym].iloc[-1].to_dict()
+        reg = classify(row)
+        market[sym] = {"last_candle": _t(feats[sym].index[-1]), "close": float(row["close"]),
+                       "regime": reg.label, "confidence": round(reg.confidence, 2), "volatility": reg.vol_state}
+    if all(df.index[-1] < start for df in feats.values()):
+        return json.dumps(_clean({"waiting": True, "strategy": f"{strat.name} v{strat.version}", "start": _t(start),
+                                  "starting_equity": s.starting_equity, "equity_now": s.starting_equity,
+                                  "market": market, "trades": [], "open_positions": [], "pending": []}), default=str)
+    r = run_backtest(feats, strat, s, funding={k: v for k, v in FUNDING.items() if k in s.symbols},
+                     start=start, record_decisions=True, close_at_end=False)
+    eq = r.equity_curve
+    last = eq.index[-1] if len(eq) else start
+    def _pnl_since(t0):
+        before = eq[eq.index <= t0]
+        base = float(before.iloc[-1]) if len(before) else s.starting_equity
+        return float(eq.iloc[-1]) - base if len(eq) else 0.0
+    day0 = last.normalize()
+    week0 = day0 - pd.Timedelta(days=day0.weekday())
+    trades = []
+    for t in r.trades.itertuples() if len(r.trades) else []:
+        trades.append({"symbol": t.symbol, "side": t.side, "entry_time": _t(t.entry_time),
+                       "exit_time": _t(t.exit_time), "entry": float(t.entry_price), "exit": float(t.exit_price),
+                       "qty": float(t.qty), "net": float(t.net_pnl), "fees": float(t.fees),
+                       "funding": float(t.funding), "reason": t.exit_reason, "regime": t.regime})
+    decisions = r.decisions
+    out = {
+        "strategy": f"{strat.name} v{strat.version}", "start": _t(start), "as_of": _t(last),
+        "starting_equity": s.starting_equity, "metrics": r.metrics,
+        "equity_now": float(eq.iloc[-1]) if len(eq) else s.starting_equity,
+        "pnl_today": _pnl_since(day0), "pnl_week": _pnl_since(week0),
+        "trades": trades,
+        "open_positions": [{**p, "entry_time": _t(p["entry_time"])} for p in r.open_positions],
+        "pending": [{**p, "fills_at": _t(p["fills_at"])} for p in r.pending_entries],
+        "risk_state": r.risk_state, "risk_events": [{k: str(v) for k, v in e.items()} for e in r.risk_events][-20:],
+        "signals_total": sum(1 for d in decisions if d.get("event") == "signal"),
+        "signals_approved": sum(1 for d in decisions if d.get("event") == "signal" and d.get("approved")),
+        "recent_decisions": [{**d, "time": _t(d["time"])} for d in decisions[-30:]],
+        "equity": _curve(eq, 600), "market": market,
+    }
+    return json.dumps(_clean(out), default=str)
