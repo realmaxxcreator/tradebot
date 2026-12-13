@@ -105,7 +105,7 @@ if len(op):
     sign = op.side.map({"LONG": 1, "SHORT": -1})
     op["unrealized"] = sign * (op.current_price - op.entry_price.astype(float)) * op.qty.astype(float)
     op["current_risk"] = (op.entry_price.astype(float) - op.stop_price.astype(float)).abs() * op.qty.astype(float)
-    st.dataframe(op, use_container_width=True)
+    st.dataframe(op, width="stretch")
 else:
     st.write("None")
 
@@ -120,7 +120,7 @@ c[3].metric("Trades / day (7d)", f"{trades_7d / 7:.1f}")
 if len(closed):
     perf = closed.assign(win=closed.net_pnl.astype(float) > 0).groupby("strategy").agg(
         trades=("id", "count"), net=("net_pnl", lambda x: float(x.astype(float).sum())), win_rate=("win", "mean"))
-    st.dataframe(perf, use_container_width=True)
+    st.dataframe(perf, width="stretch")
 sig = q("SELECT created_at, symbol, strategy, strategy_ver, direction, regime, decision, reject_reason"
         " FROM signals WHERE idempotency_key LIKE %s OR idempotency_key NOT LIKE '%%|%%|%%|%%'"
         " ORDER BY id DESC LIMIT 100", (f"{venue}|%",))
@@ -128,13 +128,13 @@ if len(sig):
     approved = float((sig.decision == "APPROVED").mean() * 100)
     st.caption(f"Signal quality: {approved:.0f}% of the last {len(sig)} signals approved by the risk engine")
     t1, t2 = st.tabs(["Latest signals", "Rejected signals"])
-    t1.dataframe(sig, use_container_width=True)
-    t2.dataframe(sig[sig.decision == "REJECTED"], use_container_width=True)
+    t1.dataframe(sig, width="stretch")
+    t2.dataframe(sig[sig.decision == "REJECTED"], width="stretch")
 
 st.subheader("Closed trades")
 if len(closed):
     st.dataframe(closed[["symbol", "side", "strategy", "entry_time", "exit_time", "entry_price", "exit_price",
-                         "qty", "net_pnl", "exit_reason"]].iloc[::-1], use_container_width=True)
+                         "qty", "net_pnl", "exit_reason"]].iloc[::-1], width="stretch")
 
 # ------------------------------------------------------------------ 16.4 system health
 st.subheader("System health")
@@ -156,12 +156,12 @@ c[3].metric("Risk engine", "HALTED: " + rs.get("halt_reason", "") if rs.get("hal
 st.caption("Database: OK (this page reads it) · Redis: not used in this build (PostgreSQL holds all state).")
 if len(pend):
     st.write("Pending orders")
-    st.dataframe(pend, use_container_width=True)
+    st.dataframe(pend, width="stretch")
 errs = q("SELECT created_at, kind, detail FROM risk_events WHERE kind LIKE 'alert_%%' OR kind LIKE '%%error%%'"
          " OR kind IN ('halt','max_drawdown','weekly_loss_limit','daily_loss_limit','consecutive_losses')"
          " ORDER BY id DESC LIMIT 50")
 st.write("Errors and alerts")
-st.dataframe(errs, use_container_width=True)
+st.dataframe(errs, width="stretch")
 
 # ------------------------------------------------------------------ 16.5 controls
 st.subheader("Controls")
@@ -202,4 +202,4 @@ if venue == "testnet":
 
 st.subheader("Audit log")
 st.dataframe(q("SELECT created_at, actor, action, detail FROM audit_log ORDER BY id DESC LIMIT 30"),
-             use_container_width=True)
+             width="stretch")
