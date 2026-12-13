@@ -220,7 +220,7 @@ table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:ta
 <section class="view" id="v-data">
   <div class="pagehead"><h1>Step 1 · Load data</h1><p>The engine needs 15-minute candles. The 1-hour confirmation candles are built from them here.</p></div>
   <div class="grid2">
-    <div class="card" style="grid-column:1/-1;border-color:var(--accent)"><div class="ch"><b>Real Binance data, one click</b><span>recommended</span></div><p class="n" style="margin:0 0 14px">Downloads the last 12 months of real BTC and ETH 15-minute candles and funding rates straight from Binance to this browser (about 70,000 candles, roughly a minute). Then open Backtest: the research runs on real prices, as the spec asks.</p><button class="btn acc" id="yearBtn" disabled>Load 1 year of real Binance data</button></div>
+    <div class="card" style="grid-column:1/-1;border-color:var(--accent)"><div class="ch"><b>Real Binance data, one click</b><span>recommended</span></div><p class="n" style="margin:0 0 14px">The page downloads the last 12 months of real BTC and ETH 15-minute candles and funding rates from Binance by itself when it opens (about 70,000 candles, roughly a minute). Use this button only to load again.</p><button class="btn acc" id="yearBtn" disabled>Reload 1 year of real Binance data</button></div>
     <div class="card"><div class="ch"><b>Sample data</b><span>synthetic</span></div><p class="n" style="margin:0 0 14px">180 days of generated random-walk candles for BTC and ETH. This is not market data; it only shows how the system works.</p><button class="btn primary" id="sampleBtn" disabled>Load sample data</button></div>
     <div class="card"><div class="ch"><b>Real Binance data</b><span>CSV / zip</span></div>
       <ol class="how"><li><a href="https://data.binance.vision/?prefix=data/futures/um/monthly/klines/BTCUSDT/15m/" target="_blank" rel="noopener">data.binance.vision</a> and open futures → um → monthly → klines → BTCUSDT → 15m</li><li>Download 3 or more months of .zip files, such as <span class="mono">BTCUSDT-15m-2025-06.zip</span>. Do the same for ETHUSDT.</li><li>Drop them here. The symbol is read from the file name.</li></ol>
@@ -545,7 +545,7 @@ async function boot(){
     worker.onerror = e => engineState("Engine error: " + (e.message || "worker failed") + ". Reload the page.", "bad");
     const f = await filesReady;
     const ver = await new Promise((res, rej) => { const id = ++seq; pending.set(id, {res, rej}); worker.postMessage({id, fn: "init", args: {files: f}}); });
-    ready = true; engineState("Python " + ver + " · engine ready", "ok"); setBusy(false); activity("Engine ready"); liveRefresh();
+    ready = true; engineState("Python " + ver + " · engine ready", "ok"); setBusy(false); activity("Engine ready"); autoStart();
   } catch (err) { engineState("The engine did not start: " + err.message, "bad"); }
 }
 function lastLine(msg){ const l = String(msg).split("\n").map(s => s.trim()).filter(Boolean); return l[l.length-1] || "Error"; }
@@ -826,7 +826,9 @@ $("lvPrev").addEventListener("click", () => {
   liveOut = null; showLive(); activity("Preview: last 7 days, " + live.strategy); liveRefresh(true);
 });
 $("lvReal").addEventListener("click", () => { live = null; liveOut = null; showLive(); $("lvGo").click(); });
-$("yearBtn").addEventListener("click", () => act(dmsg, async () => {
+// Loads the last 12 months of real candles and funding (only what is missing is downloaded).
+// Runs by itself when the page opens, so Backtest, Replay and Live always have real data.
+const loadYear = () => act(dmsg, async () => {
   const now = Date.now(), from = now - 365*864e5;
   for (const s of LIVE_SYMS){
     dmsg.textContent = "Downloading 1 year of " + s.replace("USDT","") + " candles from Binance…";
@@ -837,7 +839,10 @@ $("yearBtn").addEventListener("click", () => act(dmsg, async () => {
   }
   renderData(await call("summary"));
   dmsg.textContent = "1 year of real Binance data loaded. Open Backtest and press Run."; activity("1 year of real data loaded");
-}));
+  engineState("Engine ready · 1 year of real data", "ok");
+});
+$("yearBtn").addEventListener("click", loadYear);
+async function autoStart(){ engineState("Loading 1 year of real Binance data…", ""); await loadYear(); if (!dataLoaded) engineState("Engine ready · real data did not load (see Data)", "ok"); liveRefresh(); }
 $("lvReset").addEventListener("click", () => {
   if (live && live.preview) { live = store.get("live", null); liveOut = null; showLive(); if (live) liveRefresh(true); return; }
   if (!confirm("Delete this paper account and all its results? This cannot be undone. Export a backup first if you want to keep them.")) return;
