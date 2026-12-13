@@ -80,12 +80,25 @@ class Settings(BaseSettings):
     alert_webhook_url: str = ""
     heartbeat_alert_after_s: int = 180
 
-    @field_validator("max_leverage")
-    @classmethod
-    def _cap_leverage(cls, v: float) -> float:
-        if v <= 0 or v > 2.0:
-            raise ValueError("max_leverage must be in (0, 2]; raising it requires a spec change")
-        return v
+    # --- Risk profile ----------------------------------------------------------
+    # "standard" = the spec's limits. "aggressive" = the owner's high-risk experiment (2026-12-13):
+    # bigger risk per trade, up to 10x leverage and a daily profit target. Paper trading only.
+    risk_profile: str = "standard"
+    daily_profit_target: float | None = None    # e.g. 0.025 = stop for the day after +2.5%
+
+    @model_validator(mode="after")
+    def _cap_leverage(self):
+        cap = 10.0 if self.risk_profile == "aggressive" else 2.0
+        if self.risk_profile not in ("standard", "aggressive"):
+            raise ValueError("risk_profile must be 'standard' or 'aggressive'")
+        if self.risk_profile == "aggressive" and self.mode != "paper":
+            raise ValueError("the aggressive risk profile is for paper trading only")
+        if self.max_leverage <= 0 or self.max_leverage > cap:
+            raise ValueError(f"max_leverage must be in (0, {cap:g}] for the {self.risk_profile} profile; "
+                             "raising the standard cap requires a spec change")
+        if self.risk_profile == "standard" and self.risk_per_trade > 0.01:
+            raise ValueError("risk_per_trade above 1% needs the aggressive (paper-only) profile")
+        return self
 
     @field_validator("mode")
     @classmethod

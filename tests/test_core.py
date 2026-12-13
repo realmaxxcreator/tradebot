@@ -291,3 +291,28 @@ def test_cooldown_blocks_re_entry_after_a_trade():
     assert len(b) < len(a)
     gaps = (pd.to_datetime(b.entry_time.iloc[1:].values) - pd.to_datetime(b.exit_time.iloc[:-1].values))
     assert (gaps >= pd.Timedelta(hours=24) - pd.Timedelta(minutes=15)).all()
+
+
+def test_aggressive_profile_is_paper_only_and_capped():
+    Settings(database_url="x", risk_profile="aggressive", max_leverage=10, risk_per_trade=0.02)
+    with pytest.raises(Exception):
+        Settings(database_url="x", max_leverage=5)                       # standard profile stays at 2x
+    with pytest.raises(Exception):
+        Settings(database_url="x", risk_per_trade=0.02)                  # >1% needs the aggressive profile
+    with pytest.raises(Exception):
+        Settings(database_url="x", risk_profile="aggressive", max_leverage=11)
+    with pytest.raises(Exception):
+        Settings(database_url="x", mode="testnet", risk_profile="aggressive",
+                 binance_base_url="https://demo-fapi.binance.com")       # never on testnet (or live)
+
+
+def test_daily_profit_target_stops_trading_for_the_day():
+    s = Settings(database_url="x", risk_profile="aggressive", risk_per_trade=0.02, max_leverage=10,
+                 daily_profit_target=0.025)
+    now = datetime(2026, 12, 1, 10, tzinfo=timezone.utc)
+    eng = RiskEngine(s, now=now)
+    eng.on_trade_closed(+150.0, now)
+    assert not eng.state.disabled_until_next_day
+    eng.on_trade_closed(+120.0, now)                                       # +270 > 2.5% of 10,000
+    assert eng.state.disabled_until_next_day
+    assert eng.state.events[-1]["kind"] == "daily_target_reached"

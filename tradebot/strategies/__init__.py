@@ -208,6 +208,32 @@ class Hybrid(Strategy):
                       f"{part.name}: {sig.reason}", sig.features)
 
 
+class Scalp(Strategy):
+    """EXPERIMENTAL (owner's high-win-rate experiment, 2026-12-13). Small, quick targets so most trades win:
+    trend pullbacks in trends, fading stretched moves (outside the 2-sigma band with RSI extreme) otherwise.
+    Target = 0.5 x the stop distance, so each loss is about twice a win. On 2 years of real data it lost
+    money after fees (docs/RESEARCH_LOG.md); it exists so the owner can test the idea in paper trading."""
+    name = "scalp"
+    version = "0.1"
+    allowed_regimes = frozenset({R.TREND_UP, R.TREND_DOWN, R.RANGE, R.TRANSITION})
+    reward_risk = 0.5
+    stop_atr = 1.5
+    max_hold_bars = 16
+
+    def _rules(self, row, reg):
+        if reg.label in (R.TREND_UP, R.TREND_DOWN):
+            sig = TrendPullback._rules(self, row, reg)
+            return sig
+        need = ("close", "bb_lo", "bb_up", "rsi", "atr")
+        if not _ok(*(row.get(k) for k in need)):
+            return None
+        if row["close"] < row["bb_lo"] and row["rsi"] < 30:
+            return self._make(row, reg, "LONG", "stretched below the band, quick bounce")
+        if row["close"] > row["bb_up"] and row["rsi"] > 70:
+            return self._make(row, reg, "SHORT", "stretched above the band, quick pullback")
+        return None
+
+
 REGISTRY: dict[str, type[Strategy]] = {
     "trend": TrendPullback,
     "breakout": SqueezeBreakout,
@@ -215,6 +241,7 @@ REGISTRY: dict[str, type[Strategy]] = {
     "momentum": Momentum,
     "order_flow": OrderFlow,
     "hybrid": Hybrid,
+    "scalp": Scalp,
 }
 
 

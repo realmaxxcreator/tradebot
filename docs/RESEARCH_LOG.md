@@ -43,3 +43,24 @@ development-set winners were noise. Nothing here is approved for paper or live t
 Kept from this round: trailing stops, re-entry cooldown (spec 10.3), 12-hour and today's-range
 features (feature set fs-2.1). Next: lower costs (maker entries), more data, and only with the
 owner's decision a review of the intraday-only rule.
+
+## 2026-12-13 · Owner's "$200-$300 a day, 70% win rate" experiment
+
+**Rules tested (aggressive profile, paper only):** 2% risk per trade, up to 10x leverage, stop for the
+day at +2.5% (about $250 on $10k) or -3%, 3 losses in a row stops the day, account stop at -50%.
+**Strategy `scalp` v0.1:** trend pullbacks in trends, fading stretched moves otherwise; target 0.5 x the
+stop distance (small, quick wins), stop 1.5 ATR, 4-hour limit. Variants with 0.3x and 1x targets too.
+
+| Period | Costs | Trades | Win % | $10k became | Max DD % | Days at +$250 |
+|---|---|---|---|---|---|---|
+| ETH 24 months | real | 172 | 64 | 5,362 | -50 | 0 |
+| ETH 24 months | none | 446 | 63 | 5,942 | -50 | 15 |
+| BTC Dec 2024-Jun 2025 | real | 159 | 62 | 4,986 | -50 | 0 |
+| BTC Dec 2024-Jun 2025 | none | 346 | 70 | 13,774 | -17 | 32 |
+| BTC Jul-Dec 2026 | real | 136 | 46 | 4,951 | -50 | 0 |
+| BTC Jul-Dec 2026 | none | 332 | 69 | 12,948 | -18 | 25 |
+
+Every variant with real costs hit the -50% account stop. Without fees and slippage the same rules
+made money on BTC with a 69-70% win rate: costs are the whole difference. Small targets make it worse,
+because the fee is a bigger share of a small win. Added to the website for paper testing only,
+labelled experimental; the profile is refused for testnet and live by the settings validation.

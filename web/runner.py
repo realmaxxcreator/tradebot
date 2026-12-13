@@ -133,7 +133,8 @@ def _settings(cfg: dict) -> Settings:
     if cfg.get("strategies"):
         base["strategies"] = [x for x in cfg["strategies"] if x in REGISTRY]
     for k in ("starting_equity", "risk_per_trade", "taker_fee", "slippage_bps", "max_daily_loss",
-              "max_drawdown", "max_leverage", "max_consecutive_losses", "daily_cutoff_utc", "active_strategy"):
+              "max_drawdown", "max_leverage", "max_consecutive_losses", "daily_cutoff_utc", "active_strategy",
+              "risk_profile", "daily_profit_target", "max_weekly_loss"):
         if k in cfg and cfg[k] not in (None, ""):
             base[k] = cfg[k]
     return Settings(**base)

@@ -111,6 +111,10 @@ class RiskEngine:
         if eq <= st.high_water_mark * (1 - self.s.max_drawdown) and not st.halted:
             st.halted, st.halt_reason = True, "max_drawdown"
             self._event("max_drawdown", equity=eq, hwm=st.high_water_mark, at=now)
+        tgt = getattr(self.s, "daily_profit_target", None)
+        if tgt and unrealized == 0.0 and eq >= st.day_start_equity * (1 + tgt) and not st.disabled_until_next_day:
+            st.disabled_until_next_day = True
+            self._event("daily_target_reached", equity=eq, day_start=st.day_start_equity, at=now)
         if st.consecutive_losses >= self.s.max_consecutive_losses and not st.disabled_until_next_day:
             st.disabled_until_next_day = True
             self._event("consecutive_losses", count=st.consecutive_losses, at=now)

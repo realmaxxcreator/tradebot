@@ -162,8 +162,9 @@ input[type=range]{accent-color:var(--accent)}
   <div id="lvStart" class="card" hidden>
     <div class="ch"><b>Start your paper account</b><span>takes a few seconds</span></div>
     <div class="ctrl" style="margin-top:8px">
-      <label>Strategy<select id="lvStrat"><option value="trend">trend</option><option value="breakout">breakout</option><option value="mean_reversion">mean_reversion</option><option value="momentum">momentum</option><option value="order_flow">order_flow</option><option value="hybrid">hybrid</option></select></label>
+      <label>Strategy<select id="lvStrat"><option value="trend">trend</option><option value="breakout">breakout</option><option value="mean_reversion">mean_reversion</option><option value="momentum">momentum</option><option value="order_flow">order_flow</option><option value="hybrid">hybrid</option><option value="scalp">scalp (experiment)</option></select></label>
       <label>Starting balance (USDT)<input id="lvEq" type="number" min="100" step="100" value="10000"></label>
+      <label>Risk profile<select id="lvProf"><option value="standard">Standard (spec)</option><option value="aggressive">Aggressive $200/day experiment</option></select></label>
       <button class="btn acc" id="lvGo" disabled>Start paper trading</button>
       <button class="btn" id="lvPrev" disabled>Preview: replay the last 7 days</button>
     </div>
@@ -281,7 +282,7 @@ canvas{display:block;width:100%}
 <section class="view" id="v-replay">
   <div class="pagehead"><h1>Step 3 · Paper trading replay</h1><p>Play the last few days candle by candle. You see every signal, the risk engine's decision and its reason, and each entry, stop, target and exit. The live paper trader on the VPS runs this same code.</p></div>
   <div class="card ctrl">
-    <label>Strategy<select id="rpStrat"><option value="trend">trend</option><option value="breakout">breakout</option><option value="mean_reversion">mean_reversion</option><option value="momentum">momentum</option><option value="order_flow">order_flow</option><option value="hybrid">hybrid</option></select></label>
+    <label>Strategy<select id="rpStrat"><option value="trend">trend</option><option value="breakout">breakout</option><option value="mean_reversion">mean_reversion</option><option value="momentum">momentum</option><option value="order_flow">order_flow</option><option value="hybrid">hybrid</option><option value="scalp">scalp (experiment)</option></select></label>
     <label>Days<select id="rpDays"><option>5</option><option selected>10</option><option>20</option><option>30</option></select></label>
     <button class="btn acc" id="rpLoad" disabled>Prepare replay</button>
     <button class="btn primary" id="rpPlay" disabled>▶ Play</button><button class="btn" id="rpStep" disabled>Next candle</button><button class="btn" id="rpEnd" disabled>Jump to end</button>
@@ -591,17 +592,27 @@ const fields = [
   ["starting_equity","Starting equity ($)",10000,1,v=>v],["risk_per_trade","Risk per trade (%)",0.25,0.05,v=>v/100],
   ["taker_fee","Taker fee (%)",0.05,0.005,v=>v/100],["slippage_bps","Slippage (bps)",2,0.5,v=>v],
   ["max_daily_loss","Max daily loss (%)",1,0.1,v=>v/100],["max_drawdown","Max drawdown (%)",5,0.5,v=>v/100],
-  ["max_leverage","Max leverage (≤2)",2,0.5,v=>Math.min(2,Math.max(0.5,v))],["daily_cutoff_utc","Daily cutoff (UTC)","23:45",null,v=>v],
+  ["max_leverage","Max leverage",2,0.5,v=>Math.min(profileNow() === "aggressive" ? 10 : 2, Math.max(0.5,v))],["daily_cutoff_utc","Daily cutoff (UTC)","23:45",null,v=>v],
 ];
+// Risk profiles. "aggressive" is the owner's $200-a-day experiment: paper only, never testnet or live.
+const PROFILES = {
+  standard:   {label: "Standard (spec)", form: {risk_per_trade: 0.25, max_daily_loss: 1, max_drawdown: 5, max_leverage: 2}, extra: {risk_profile: "standard"}},
+  aggressive: {label: "Aggressive $200/day experiment", form: {risk_per_trade: 2, max_daily_loss: 3, max_drawdown: 50, max_leverage: 10},
+               extra: {risk_profile: "aggressive", daily_profit_target: 0.025, max_weekly_loss: 0.99, max_consecutive_losses: 3}},
+};
+const profileNow = () => ($("f_profile") || {}).value || store.get("profile", "standard");
 const saved = store.get("form", {});
-$("form").innerHTML = fields.map(([k,l,d,st]) => `<label>${esc(l)}<input id="f_${k}" ${st===null?'type="text"':`type="number" step="${st}" min="0"`} value="${esc(saved[k] ?? d)}"></label>`).join("");
+$("form").innerHTML = `<label>Risk profile<select id="f_profile">${Object.entries(PROFILES).map(([k,v]) => `<option value="${k}">${esc(v.label)}</option>`).join("")}</select></label>` +
+  fields.map(([k,l,d,st]) => `<label>${esc(l)}<input id="f_${k}" ${st===null?'type="text"':`type="number" step="${st}" min="0"`} value="${esc(saved[k] ?? d)}"></label>`).join("");
+$("f_profile").value = store.get("profile", "standard");
+$("f_profile").addEventListener("change", e => { store.set("profile", e.target.value); for (const [k,v] of Object.entries(PROFILES[e.target.value].form)) $("f_"+k).value = v; cfg(); });
 function cfg(extra={}){
   const c = {}, raw = {};
   for (const [k,,d,st,tr] of fields){ const el = $("f_"+k); raw[k] = el.value; const v = st===null ? el.value.trim() : parseFloat(el.value); c[k] = (st!==null && !isFinite(v)) ? tr(d) : tr(v); }
-  store.set("form", raw); return JSON.stringify({...c, ...extra});
+  store.set("form", raw); return JSON.stringify({...c, ...PROFILES[profileNow()].extra, ...extra});
 }
-const STRATS = ["trend","breakout","mean_reversion","momentum","order_flow","hybrid"];
-const palette = () => ({trend: css("--accent"), breakout: css("--cyan"), mean_reversion: css("--amber"), momentum: "#ff6ec7", order_flow: "#30d158", hybrid: "#f5f5f7"});
+const STRATS = ["trend","breakout","mean_reversion","momentum","order_flow","hybrid","scalp"];
+const palette = () => ({trend: css("--accent"), breakout: css("--cyan"), mean_reversion: css("--amber"), momentum: "#ff6ec7", order_flow: "#30d158", hybrid: "#f5f5f7", scalp: "#ff9f0a"});
 $("runBt").addEventListener("click", () => act($("btMsg"), async () => {
   const m = $("btMsg");
   if (!dataLoaded) { m.textContent = "Load data in the Data tab first."; m.classList.add("err"); return; }
@@ -804,6 +815,11 @@ async function fetchFunding(sym, fromMs){
   return out;
 }
 function saveLive(){ store.set("live", live); }
+function liveCfg(){
+  const pr = PROFILES[live.profile || "standard"], f = pr.form;
+  return JSON.stringify({start: live.start, active_strategy: live.strategy, starting_equity: live.equity,
+    risk_per_trade: f.risk_per_trade/100, max_daily_loss: f.max_daily_loss/100, max_drawdown: f.max_drawdown/100, max_leverage: f.max_leverage, ...pr.extra});
+}
 function showLive(){
   $("lvStart").hidden = !!live; $("lvAcc").hidden = !live;
   const pv = !!(live && live.preview);
@@ -814,7 +830,7 @@ function showLive(){
 $("lvStrat").value = store.get("lvStrat", "trend");
 $("lvGo").addEventListener("click", () => {
   const eq = Math.max(100, +$("lvEq").value || 10000);
-  live = {start: iso(Math.floor(Date.now()/BAR)*BAR), strategy: $("lvStrat").value, equity: eq, created: iso(Date.now()), version: null, history: [], snapshot: null};
+  live = {start: iso(Math.floor(Date.now()/BAR)*BAR), strategy: $("lvStrat").value, equity: eq, created: iso(Date.now()), version: null, history: [], snapshot: null, profile: $("lvProf").value};
   store.set("lvStrat", live.strategy); saveLive(); showLive(); activity("Paper account started: " + live.strategy); liveRefresh();
 });
 $("lvRefresh").addEventListener("click", () => liveRefresh(true));
@@ -822,7 +838,7 @@ $("lvRefresh").addEventListener("click", () => liveRefresh(true));
 // Nothing is saved; your real account (if any) is untouched.
 $("lvPrev").addEventListener("click", () => {
   live = {start: iso(Math.floor((Date.now() - 7*864e5)/BAR)*BAR), strategy: $("lvStrat").value, equity: Math.max(100, +$("lvEq").value || 10000),
-          created: iso(Date.now()), version: null, history: [], snapshot: null, preview: true};
+          created: iso(Date.now()), version: null, history: [], snapshot: null, preview: true, profile: $("lvProf").value};
   liveOut = null; showLive(); activity("Preview: last 7 days, " + live.strategy); liveRefresh(true);
 });
 $("lvReal").addEventListener("click", () => { live = null; liveOut = null; showLive(); $("lvGo").click(); });
@@ -876,7 +892,7 @@ async function liveRefresh(manual){
     }
     renderData(await call("summary"));
     m.textContent = "Replaying every closed candle since " + live.start + " UTC…";
-    let out = JSON.parse(await call("run_live", JSON.stringify({start: live.start, active_strategy: live.strategy, starting_equity: live.equity})));
+    let out = JSON.parse(await call("run_live", liveCfg()));
     if (!live.preview && live.version && out.strategy !== live.version && live.snapshot) {
       // The strategy code changed. Keep the old version's results exactly as they were and continue
       // with the new version from now, starting from the old balance. Nothing is rewritten silently.
@@ -884,7 +900,7 @@ async function liveRefresh(manual){
                          equity_end: live.snapshot.equity_now, trades: live.snapshot.trades});
       live.equity = live.snapshot.equity_now; live.start = iso(Math.floor(Date.now()/BAR)*BAR); live.version = null;
       activity("Strategy updated to " + out.strategy + ": earlier results kept");
-      out = JSON.parse(await call("run_live", JSON.stringify({start: live.start, active_strategy: live.strategy, starting_equity: live.equity})));
+      out = JSON.parse(await call("run_live", liveCfg()));
     }
     live.version = out.strategy;
     if (!out.waiting) live.snapshot = {as_of: out.as_of, equity_now: out.equity_now, trades: out.trades};
@@ -901,7 +917,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && li
 function renderLive(){
   const o = liveOut; if (!o || !live) return;
   const m = o.metrics || {}, rs = o.risk_state || {};
-  $("lvHead").textContent = (live.preview ? "PREVIEW of the last 7 days, not saved · " : "") + `${o.strategy} · started ${live.start} UTC · balance at start ${money(live.equity)}`;
+  $("lvHead").textContent = (live.preview ? "PREVIEW of the last 7 days, not saved · " : "") + (live.profile === "aggressive" ? "AGGRESSIVE profile (2% risk/trade, up to 10x, stops at +2.5% or -3% a day) · " : "") + `${o.strategy} · started ${live.start} UTC · balance at start ${money(live.equity)}`;
   const ret = 100*(o.equity_now/live.equity - 1);
   $("lvKpis").innerHTML = o.waiting
     ? `<div><small>Balance</small><b>${money(o.equity_now)}</b></div><div><small>Status</small><b>Waiting for the first candle</b></div><div><small>Trades</small><b>0</b></div><div><small>Started</small><b>${esc(live.start.slice(11))} UTC</b></div><div><small>Strategy</small><b>${esc(o.strategy)}</b></div>`
@@ -911,7 +927,9 @@ function renderLive(){
        <div><small>Total</small><b class="${ret >= 0 ? "up" : "dn"}">${ret >= 0 ? "+" : ""}${fmt(ret)}%</b></div>
        <div><small>Trades · win rate · max drawdown</small><b>${o.trades.length} · ${m.total_trades ? fmt(m.win_rate_pct,0) + "%" : "–"} · ${fmt(m.max_drawdown_pct,1)}%</b></div>`;
   const halt = rs.halted ? "Trading is stopped: " + esc(rs.halt_reason || "risk limit") + ". The bot will not open new trades until the account is reset (the spec requires a manual decision after a drawdown stop)."
-             : rs.disabled_until_next_day ? "Daily loss limit reached: no new trades until tomorrow (UTC). This is the safety brain working." : "";
+             : rs.disabled_until_next_day ? ((o.risk_events || []).slice(-1)[0]?.kind === "daily_target_reached"
+                 ? "Daily profit target reached: no new trades until tomorrow (UTC)."
+                 : "Daily loss limit or 3 losses in a row: no new trades until tomorrow (UTC). This is the safety brain working.") : "";
   $("lvHalt").hidden = !halt; $("lvHalt").innerHTML = halt;
   $("lvSince").textContent = o.as_of ? "to " + o.as_of + " UTC" : "";
   $("lvMkt").innerHTML = Object.entries(o.market || {}).map(([s, x]) => `<div><small>${esc(s.replace("USDT",""))} · ${esc(x.regime.replace("_"," "))} · ${esc(x.volatility)} volatility</small><b>$${fmt(x.close)}</b></div>`).join("");
