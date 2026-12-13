@@ -3,7 +3,9 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 # Safe to run again: existing passwords in .env are kept, finished steps are repeated harmlessly.
 
-$ErrorActionPreference = 'Stop'
+# 'Continue', not 'Stop': Windows PowerShell 5.1 turns a native program's stderr into a terminating
+# error when it is redirected. Every docker call below checks $LASTEXITCODE instead.
+$ErrorActionPreference = 'Continue'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 
 function Step($text) { Write-Host ""; Write-Host "==> $text" -ForegroundColor Cyan }
@@ -34,8 +36,8 @@ Write-Host "Docker is running."
 
 # 2. .env with strong passwords -------------------------------------------------
 Step "Creating .env with strong passwords"
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-$lines = [System.IO.File]::ReadAllLines((Resolve-Path .env))
+if (-not (Test-Path .env)) { Copy-Item .env.example .env -ErrorAction Stop }
+try { $lines = [System.IO.File]::ReadAllLines((Join-Path (Get-Location) '.env')) } catch { Fail "Could not read .env: $_" }
 $dashboardPassword = $null
 $out = foreach ($line in $lines) {
     if ($line -match '^(TB_DB_PASSWORD|TB_DASHBOARD_PASSWORD|TB_BACKUP_PASSPHRASE)=(.*)$') {
@@ -47,7 +49,7 @@ $out = foreach ($line in $lines) {
         if ($key -eq 'TB_DASHBOARD_PASSWORD') { $dashboardPassword = $value }
     } else { $line }
 }
-[System.IO.File]::WriteAllLines((Join-Path (Get-Location) '.env'), [string[]]$out, (New-Object System.Text.UTF8Encoding $false))
+try { [System.IO.File]::WriteAllLines((Join-Path (Get-Location) '.env'), [string[]]$out, (New-Object System.Text.UTF8Encoding $false)) } catch { Fail "Could not write .env: $_" }
 Write-Host ".env is ready (passwords are kept on this PC only)."
 
 # 3. Database -------------------------------------------------------------------
@@ -77,13 +79,17 @@ Start-Sleep -Seconds 15
 $phoneLink = $null
 if (Get-Command tailscale -ErrorAction SilentlyContinue) {
     Step "Sharing the dashboard with your own devices through Tailscale"
-    & tailscale serve --bg 8501
-    if ($LASTEXITCODE -eq 0) {
-        $status = (& tailscale serve status) -join "`n"
+    # run in a job with a time limit: if HTTPS is not enabled yet, 'tailscale serve' waits for it
+    $job = Start-Job { tailscale serve --bg 8501 2>&1 | Out-String }
+    if (Wait-Job $job -Timeout 25) {
+        Receive-Job $job | Write-Host
+        $status = (& tailscale serve status 2>&1) -join "`n"
         if ($status -match '(https://\S+\.ts\.net)') { $phoneLink = $Matches[1] }
     } else {
-        Write-Host "Tailscale could not share it yet: turn on MagicDNS and HTTPS at login.tailscale.com/admin/dns, then run: tailscale serve --bg 8501" -ForegroundColor Yellow
+        Stop-Job $job
+        Write-Host "Tailscale is waiting for HTTPS: turn on MagicDNS and HTTPS at login.tailscale.com/admin/dns, then run: tailscale serve --bg 8501" -ForegroundColor Yellow
     }
+    Remove-Job $job -Force
 }
 
 # Done ------------------------------------------------------------------------------
