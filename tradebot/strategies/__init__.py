@@ -36,7 +36,9 @@ class Strategy:
     allowed_regimes: frozenset[str] = frozenset()
     max_hold_bars = 32           # 8 hours on 15m
     stop_atr = 1.5
-    reward_risk = 2.0
+    reward_risk: float | None = 2.0   # None = no fixed profit target
+    trail_atr: float | None = None    # chandelier trailing stop distance in ATR (None = off)
+    cooldown_bars = 0                 # candles to wait after a trade on a symbol before a new entry
 
     def generate(self, row: dict) -> Signal | None:
         reg = R.classify(row)
@@ -49,12 +51,13 @@ class Strategy:
 
     def _make(self, row, reg, direction, reason, target=None) -> Signal:
         c, a = row["close"], row["atr"]
+        rr = self.reward_risk
         if direction == "LONG":
             stop = c - self.stop_atr * a
-            tgt = target if target is not None else c + self.reward_risk * (c - stop)
+            tgt = target if target is not None else (c + rr * (c - stop) if rr else None)
         else:
             stop = c + self.stop_atr * a
-            tgt = target if target is not None else c - self.reward_risk * (stop - c)
+            tgt = target if target is not None else (c - rr * (stop - c) if rr else None)
         snap = {k: (round(float(v), 8) if isinstance(v, (int, float)) and _ok(v) else None)
                 for k, v in row.items() if k in SNAPSHOT_KEYS}
         return Signal(self.name, self.version, direction, c, stop, tgt, reg.label, reason, snap)

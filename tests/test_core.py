@@ -263,3 +263,31 @@ def test_alerter_dedupes_and_redacts():
     assert a.send("critical", "halt") and not a.send("critical", "halt")
     assert len(sent) == 1
     assert "abcdef123456789012" not in redact("api_key=abcdef123456789012 signature=0123456789abcdef0123")
+
+
+def test_trailing_stop_only_moves_in_the_trades_favour():
+    from tradebot.engine import Position, trail_stop
+    from datetime import datetime, timezone
+    p = Position("BTCUSDT", "LONG", "t", 1.0, 100.0, 95.0, None, datetime.now(timezone.utc), 0.0, 96)
+    trail_stop(p, high=104.0, low=99.0, atr=1.0, trail_atr=3.0)
+    assert p.stop == 101.0                       # 104 - 3 x 1
+    trail_stop(p, high=102.0, low=98.0, atr=1.0, trail_atr=3.0)
+    assert p.stop == 101.0                       # a lower high never loosens the stop
+    s = Position("BTCUSDT", "SHORT", "t", 1.0, 100.0, 105.0, None, datetime.now(timezone.utc), 0.0, 96)
+    trail_stop(s, high=101.0, low=96.0, atr=1.0, trail_atr=3.0)
+    assert s.stop == 99.0
+
+
+def test_cooldown_blocks_re_entry_after_a_trade():
+    from tradebot.strategies import get_strategy
+    s = Settings(database_url="x", symbols=["BTCUSDT"], max_drawdown=0.99, max_daily_loss=0.99,
+                 max_weekly_loss=0.99, max_consecutive_losses=1000)
+    df = make_ohlcv(96 * 40, seed=5)
+    f = {"BTCUSDT": build(df, resample_1h(df), "15m", "1h")}
+    free = get_strategy("breakout")
+    cool = get_strategy("breakout"); cool.cooldown_bars = 96
+    a = run_backtest(f, free, s).trades
+    b = run_backtest(f, cool, s).trades
+    assert len(b) < len(a)
+    gaps = (pd.to_datetime(b.entry_time.iloc[1:].values) - pd.to_datetime(b.exit_time.iloc[:-1].values))
+    assert (gaps >= pd.Timedelta(hours=24) - pd.Timedelta(minutes=15)).all()

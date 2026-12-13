@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 from .config import Settings
-from .engine import Position, check_exit_on_bar, close_pnl, fee, funding_payment, slip
+from .engine import Position, check_exit_on_bar, close_pnl, fee, funding_payment, slip, trail_stop
 from .data.binance import TF_MS
 from .features import WARMUP_BARS
 from .risk import OpenExposure, RiskEngine, RiskState, _week_key
@@ -78,7 +78,11 @@ def run_backtest(features: dict[str, pd.DataFrame], strategy: Strategy, s: Setti
     rows = {sym: df.to_dict("index") for sym, df in feats.items()}
     fund_iter = {sym: ser for sym, ser in funding.items()}
 
+    last_exit: dict[str, pd.Timestamp] = {}
+    cooldown = pd.Timedelta(milliseconds=TF_MS[s.signal_tf]) * int(getattr(strategy, "cooldown_bars", 0) or 0)
+
     def close(p: Position, raw: float, when: pd.Timestamp, reason: str):
+        last_exit[p.symbol] = when
         r = close_pnl(p, raw, s)
         trades.append({
             "symbol": p.symbol, "side": p.side, "entry_time": p.entry_time, "exit_time": when,
@@ -124,9 +128,14 @@ def run_backtest(features: dict[str, pd.DataFrame], strategy: Strategy, s: Setti
                 p.bars_held += 1
                 hit = check_exit_on_bar(p, o, h, l)
                 if hit:
-                    close(p, hit[1], t + bar, hit[0])
+                    reason = hit[0]
+                    if reason == "stop" and "best" in p.meta:
+                        reason = "trailing_stop"
+                    close(p, hit[1], t + bar, reason)
                 elif p.bars_held >= p.max_hold_bars:
                     close(p, c, t + bar, "time_exit")
+                elif getattr(strategy, "trail_atr", None):
+                    trail_stop(p, h, l, row.get("atr"), strategy.trail_atr)
 
             # 4) funding settled during this candle
             p = open_pos.get(sym)
@@ -140,6 +149,8 @@ def run_backtest(features: dict[str, pd.DataFrame], strategy: Strategy, s: Setti
             decided_at = (t + bar).to_pydatetime()
             if sym in open_pos or sym in pending:
                 continue
+            if cooldown and sym in last_exit and t + bar < last_exit[sym] + cooldown:
+                continue   # spec 10.3: no re-entry during the cooldown after a trade
             sig = strategy.generate(row)
             if sig is None:
                 continue

@@ -8,7 +8,7 @@ import pandas as pd
 
 from .data.binance import TF_MS
 
-FEATURE_SET_VERSION = "fs-2.0"
+FEATURE_SET_VERSION = "fs-2.1"
 
 
 def ema(s: pd.Series, n: int) -> pd.Series:
@@ -106,6 +106,14 @@ def compute_features(df: pd.DataFrame) -> pd.DataFrame:
     # Donchian channel of the PREVIOUS 20 candles (excludes the current one).
     f["dc_high"] = df["high"].shift(1).rolling(20).max()
     f["dc_low"] = df["low"].shift(1).rolling(20).min()
+    # 12-hour Donchian channel (48 previous candles) and today's range so far (UTC day, previous candles only)
+    f["dc48_high"] = df["high"].shift(1).rolling(48).max()
+    f["dc48_low"] = df["low"].shift(1).rolling(48).min()
+    day = df.index.floor("1D")
+    prev_hi = df["high"].shift(1).where(day == day.to_series(index=df.index).shift(1))
+    prev_lo = df["low"].shift(1).where(day == day.to_series(index=df.index).shift(1))
+    f["day_high"] = prev_hi.groupby(day).cummax()
+    f["day_low"] = prev_lo.groupby(day).cummin()
     f["rel_volume"] = df["volume"] / df["volume"].shift(1).rolling(20).mean()
     f["taker_imbalance"] = (2 * df["taker_buy_base"] - df["volume"]) / df["volume"].replace(0, np.nan)
     f["bar_range_atr"] = (df["high"] - df["low"]) / f["atr"].shift(1)

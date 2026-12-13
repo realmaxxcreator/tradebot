@@ -70,6 +70,22 @@ def check_exit_on_bar(p: Position, o: float, h: float, l: float) -> tuple[str, f
     return None
 
 
+def trail_stop(p: Position, high: float, low: float, atr: float, trail_atr: float) -> None:
+    """Chandelier trailing stop, updated after a candle has CLOSED (so it applies from the next candle):
+    long: best high since entry - trail_atr x ATR; short: best low since entry + trail_atr x ATR.
+    The stop only ever moves in the trade's favour."""
+    if not trail_atr or atr is None or atr != atr or atr <= 0:
+        return
+    if p.side == "LONG":
+        best = max(p.meta.get("best", high), high)
+        p.meta["best"] = best
+        p.stop = max(p.stop, best - trail_atr * atr)
+    else:
+        best = min(p.meta.get("best", low), low)
+        p.meta["best"] = best
+        p.stop = min(p.stop, best + trail_atr * atr)
+
+
 def check_exit_on_price(p: Position, price: float) -> tuple[str, float] | None:
     if p.side == "LONG":
         if price <= p.stop:
