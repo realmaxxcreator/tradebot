@@ -73,7 +73,7 @@ class Alerter:
             self._transport(url, payload)
             return
         import httpx
-        httpx.post(url, json=payload, timeout=10)
+        httpx.post(url, json=payload, timeout=10).raise_for_status()  # a bad token must count as a failure
 
     def send(self, level: str, text: str, key: str | None = None) -> bool:
         text = redact(f"[{level.upper()}] tradebot ({self.s.mode}): {text}")[:3500]

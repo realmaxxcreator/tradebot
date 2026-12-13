@@ -47,6 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--venue", default="paper")
     add("exec-report", "execution quality of testnet orders")
     add("acceptance", "write the acceptance report with measured evidence")
+    add("alert-test", "send one test alert to Telegram / webhook and say whether it went out")
     p = add("ml-train", "train + evaluate an ML filter, register it as a CANDIDATE")
     p.add_argument("--strategy", required=True); p.add_argument("--model", default="gradient_boosting")
     p = add("ml-report", "evaluate ML filters for a strategy without registering")
@@ -72,6 +73,14 @@ def main(argv: list[str] | None = None) -> int:
         print("ok")
 
     c = args.cmd
+    if c == "alert-test":  # needs no database
+        a = Alerter(s, dedupe_s=0)
+        if not a.enabled:
+            print("no alert channel set: fill TB_TELEGRAM_BOT_TOKEN + TB_TELEGRAM_CHAT_ID in .env")
+            return 1
+        ok = a.send("info", "test alert: if you can read this, alerts work")
+        print("sent: check Telegram" if ok else "FAILED: check the token, the chat id, and that you messaged the bot first")
+        return 0 if ok else 1
     if c == "migrate":
         print("applied:", db.migrate() or "nothing (up to date)")
     elif c == "download":

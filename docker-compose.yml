@@ -108,8 +108,8 @@ services:
       TB_BACKUP_PASSPHRASE: ${TB_BACKUP_PASSPHRASE:?set TB_BACKUP_PASSPHRASE in .env}
     volumes:
       - ./backups:/backups
-      - ./scripts/backup.sh:/backup.sh:ro
-    entrypoint: ["sh", "/backup.sh"]
+      - ./scripts:/scripts:ro
+    entrypoint: ["sh", "/scripts/backup.sh"]
     depends_on:
       db:
         condition: service_healthy

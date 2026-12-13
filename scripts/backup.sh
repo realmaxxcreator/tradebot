@@ -10,13 +10,17 @@ DIR="${BACKUP_DIR:-/backups}"
 mkdir -p "$DIR"
 while true; do
   f="$DIR/tradebot_$(date -u +%Y%m%d_%H%M%S).sql.gz.enc"
-  if pg_dump -h "${PGHOST:-db}" -U "${PGUSER:-tradebot}" "${PGDATABASE:-tradebot}" | gzip \
+  # dump to a file first: in a pipe a failed pg_dump would still look like a successful backup
+  if pg_dump -h "${PGHOST:-db}" -U "${PGUSER:-tradebot}" "${PGDATABASE:-tradebot}" > "$f.sql" \
+      && [ -s "$f.sql" ] && gzip -c "$f.sql" \
       | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:TB_BACKUP_PASSPHRASE -out "$f.tmp"; then
     mv "$f.tmp" "$f"
     echo "backup written: $f ($(wc -c < "$f") bytes)"
   else
     rm -f "$f.tmp"; echo "backup FAILED" >&2
+    [ "${BACKUP_ONCE:-0}" = "1" ] && { rm -f "$f.sql"; exit 1; }
   fi
+  rm -f "$f.sql"
   ls -1t "$DIR"/*.enc 2>/dev/null | tail -n +15 | xargs -r rm -f
   [ "${BACKUP_ONCE:-0}" = "1" ] && exit 0
   sleep 86400

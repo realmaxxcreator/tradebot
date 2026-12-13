@@ -88,7 +88,11 @@ set -a; . ./.env; set +a
 openssl enc -d -aes-256-cbc -pbkdf2 -pass env:TB_BACKUP_PASSPHRASE -in backups/<file>.sql.gz.enc \
   | gunzip | docker compose exec -T db psql -U tradebot tradebot
 ```
-Do one restore drill into a test database and note it in the acceptance report.
+Restore drill in one command (fresh backup → throwaway database → table count compared → dropped):
+```bash
+docker compose run --rm --entrypoint sh backup /scripts/restore_drill.sh   # must end with RESTORE DRILL: PASS
+```
+Alert check: `docker compose run --rm cli alert-test` (must arrive in Telegram).
 
 ## 10. Security checklist
 - `.env` is never committed (CI checks). Testnet and production keys are separate; production keys do
