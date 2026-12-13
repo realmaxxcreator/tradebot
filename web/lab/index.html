@@ -549,7 +549,13 @@ async function boot(){
     ready = true; engineState("Python " + ver + " · engine ready", "ok"); setBusy(false); activity("Engine ready"); autoStart();
   } catch (err) { engineState("The engine did not start: " + err.message, "bad"); }
 }
-function lastLine(msg){ const l = String(msg).split("\n").map(s => s.trim()).filter(Boolean); return l[l.length-1] || "Error"; }
+function lastLine(msg){
+  // Python errors end with a traceback or a pydantic help link; show the sentence that says what is wrong.
+  const l = String(msg).split("\n").map(s => s.trim()).filter(s => s && !s.startsWith("For further information"));
+  const v = l.find(s => /^(Value|Assertion) error, /.test(s));
+  if (v) return v.replace(/^(Value|Assertion) error, /, "").replace(/\s*\[type=.*$/, "");
+  return l[l.length-1] || "Error";
+}
 async function act(el, fn){ setBusy(true); el.classList.remove("err"); try { return await fn(); } catch (e) { el.textContent = lastLine(e.message); el.classList.add("err"); activity("Error: " + lastLine(e.message)); } finally { setBusy(false); } }
 
 /* ---------------- data ---------------- */
@@ -589,7 +595,7 @@ drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("
 
 /* ---------------- backtest ---------------- */
 const fields = [
-  ["starting_equity","Starting equity ($)",10000,1,v=>v],["risk_per_trade","Risk per trade (%)",0.25,0.05,v=>v/100],
+  ["starting_equity","Starting equity ($)",10000,1,v=>v],["risk_per_trade","Risk per trade (%)",0.25,0.05,v=>Math.min(profileNow() === "aggressive" ? 5 : 1, Math.max(0.01,v))/100],
   ["taker_fee","Taker fee (%)",0.05,0.005,v=>v/100],["slippage_bps","Slippage (bps)",2,0.5,v=>v],
   ["max_daily_loss","Max daily loss (%)",1,0.1,v=>v/100],["max_drawdown","Max drawdown (%)",5,0.5,v=>v/100],
   ["max_leverage","Max leverage",2,0.5,v=>Math.min(profileNow() === "aggressive" ? 10 : 2, Math.max(0.5,v))],["daily_cutoff_utc","Daily cutoff (UTC)","23:45",null,v=>v],
@@ -609,6 +615,9 @@ $("f_profile").addEventListener("change", e => { store.set("profile", e.target.v
 function cfg(extra={}){
   const c = {}, raw = {};
   for (const [k,,d,st,tr] of fields){ const el = $("f_"+k); raw[k] = el.value; const v = st===null ? el.value.trim() : parseFloat(el.value); c[k] = (st!==null && !isFinite(v)) ? tr(d) : tr(v); }
+  // Show the value actually used when a limit trimmed it (e.g. 3% risk on the Standard profile becomes 1%).
+  for (const k of ["risk_per_trade","max_leverage"]){ const used = k === "risk_per_trade" ? +(c[k]*100).toFixed(4) : c[k];
+    if (+raw[k] !== used){ $("f_"+k).value = used; raw[k] = String(used); } }
   store.set("form", raw); return JSON.stringify({...c, ...PROFILES[profileNow()].extra, ...extra});
 }
 const STRATS = ["trend","breakout","mean_reversion","momentum","order_flow","hybrid","scalp"];
