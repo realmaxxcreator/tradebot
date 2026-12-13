@@ -75,3 +75,14 @@ def test_right_after_start_it_waits_for_the_first_candle():
     out = json.loads(runner.run_live(json.dumps({"start": "2026-11-20T10:00:00Z", "active_strategy": "trend",
                                                  "starting_equity": 10_000})))
     assert out["waiting"] and out["equity_now"] == 10_000 and out["market"]["BTCUSDT"]["regime"]
+
+
+def test_new_candles_are_merged_with_what_was_loaded_before():
+    until = pd.Timestamp("2026-11-28 13:00", tz="UTC")
+    _load(until)
+    full = len(runner.DATA["BTCUSDT"])
+    tail = _rows(FROZEN["BTCUSDT"].loc["2026-11-28":])
+    runner.live_set_klines("BTCUSDT", json.dumps(tail), int(pd.Timestamp("2026-11-29 13:00", tz="UTC").value // 10**6))
+    df = runner.DATA["BTCUSDT"]
+    assert df.index[0] == FROZEN["BTCUSDT"].index[0]          # history kept
+    assert len(df) == full + 96 and df.index.is_unique         # one more day appended, no duplicates

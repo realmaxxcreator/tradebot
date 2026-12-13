@@ -260,6 +260,8 @@ def live_set_klines(symbol: str, klines_json: str, now_ms: int) -> str:
     """REST /fapi/v1/klines rows (15m). Only candles closed before now_ms are kept."""
     rows = json.loads(klines_json)
     if not rows:
+        if symbol in DATA and DATA_SOURCE.get(symbol) == "binance":
+            return summary()
         raise ValueError(f"{symbol}: Binance returned no candles")
     df = pd.DataFrame([r[:12] for r in rows], columns=KCOLS)
     df = df[df["close_time"] < int(now_ms)]
@@ -269,7 +271,9 @@ def live_set_klines(symbol: str, klines_json: str, now_ms: int) -> str:
         df[c] = df[c].astype(float)
     df["trades"] = df["trades"].astype("int64")
     df = df.drop(columns=["ignore"]).set_index("open_time").sort_index()
-    df = df[~df.index.duplicated(keep="last")]
+    if DATA_SOURCE.get(symbol) == "binance" and symbol in DATA:   # keep what was loaded before (e.g. 1 year)
+        df = pd.concat([DATA[symbol], df])
+    df = df[~df.index.duplicated(keep="last")].sort_index()
     DATA[symbol] = df
     DATA_SOURCE[symbol] = "binance"
     return summary()
