@@ -104,7 +104,8 @@ def run_backtest(features: dict[str, pd.DataFrame], strategy: Strategy, s: Setti
             o, h, l, c = row["open"], row["high"], row["low"], row["close"]
 
             # 1) daily cutoff: flatten at the open of the first candle at/after cutoff
-            if sym in open_pos and risk.past_cutoff(now_open):
+            # (a swing strategy with overnight=True keeps its position; it is an explicit owner decision)
+            if sym in open_pos and risk.past_cutoff(now_open) and not getattr(strategy, "overnight", False):
                 close(open_pos[sym], o, t, "daily_cutoff")
             if sym in pending and risk.past_cutoff(now_open):
                 pending.pop(sym)
