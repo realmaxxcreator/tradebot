@@ -3,7 +3,7 @@
 name: gold-data
 on: workflow_dispatch
 permissions:
-  contents: read
+  contents: write   # saves the CSV on the separate research-data branch (never main)
 jobs:
   fetch:
     runs-on: ubuntu-latest
@@ -13,5 +13,10 @@ jobs:
         with: { node-version: 20 }
       - run: npx -y dukascopy-node -i xauusd -from 2024-12-13 -to 2026-12-14 -t m15 -f csv -v -dir out -fn xauusd_m15
       - run: head -3 out/*.csv && wc -l out/*.csv
-      - uses: actions/upload-artifact@v4
-        with: { name: xauusd_m15, path: out/ }
+      - name: Save on the research-data branch
+        run: |
+          git init -q data && cd data && git checkout -q -b research-data
+          cp ../out/*.csv . && gzip -9 *.csv
+          git -c user.name=gold-data -c user.email=actions@github.com add . 
+          git -c user.name=gold-data -c user.email=actions@github.com commit -q -m "gold 15m candles (Dukascopy), $(date -u +%F)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" research-data
