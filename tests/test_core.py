@@ -316,3 +316,20 @@ def test_daily_profit_target_stops_trading_for_the_day():
     eng.on_trade_closed(+120.0, now)                                       # +270 > 2.5% of 10,000
     assert eng.state.disabled_until_next_day
     assert eng.state.events[-1]["kind"] == "daily_target_reached"
+
+
+def test_owner_strategies_and_gold_run_on_sample_data():
+    from tradebot.strategies import REGISTRY
+    from tradebot.features import FEATURE_SET_VERSION
+    assert FEATURE_SET_VERSION == "fs-2.2"
+    for name in ("trend_pullback", "session_breakout", "range_fade", "swing", "smc"):
+        assert name in REGISTRY
+    sys_path = __import__("sys").path
+    sys_path.insert(0, "web")
+    import runner, json
+    runner.load_sample(60)
+    runner.DATA["XAUUSDT"] = runner.DATA["ETHUSDT"].copy()   # stand-in candles: checks the gold wiring only
+    runner.DATA_SOURCE["XAUUSDT"] = "sample"
+    for name in ("smc", "swing", "trend_pullback"):
+        out = json.loads(runner.run_replay(json.dumps({"active_strategy": name, "days": 20, "symbols": ["XAUUSDT"]})))
+        assert out["symbols"] == ["XAUUSDT"]

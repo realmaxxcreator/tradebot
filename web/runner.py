@@ -125,9 +125,15 @@ def summary() -> str:
     return json.dumps(out)
 
 
+MARKETS = ("BTCUSDT", "ETHUSDT", "XAUUSDT")   # XAUUSDT = gold perpetual (listed on Binance Jan 2026)
+
+
 def _settings(cfg: dict) -> Settings:
-    syms = [s for s in ("BTCUSDT", "ETHUSDT") if s in DATA]
+    wanted = cfg.get("symbols") or list(MARKETS)
+    syms = [s for s in MARKETS if s in wanted and s in DATA]
     if not syms:
+        if any(s in DATA for s in MARKETS):
+            raise ValueError("No data for the chosen markets yet. Pick another market or load data in the Data tab.")
         raise ValueError("Load sample data or upload a CSV first.")
     base = {"database_url": "browser", "symbols": syms}
     if cfg.get("strategies"):

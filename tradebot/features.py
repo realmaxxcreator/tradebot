@@ -8,7 +8,7 @@ import pandas as pd
 
 from .data.binance import TF_MS
 
-FEATURE_SET_VERSION = "fs-2.1"
+FEATURE_SET_VERSION = "fs-2.2"
 
 
 def ema(s: pd.Series, n: int) -> pd.Series:
@@ -149,7 +149,38 @@ def compute_features(df: pd.DataFrame) -> pd.DataFrame:
     f["close_pos"] = (c - df["low"]) / (df["high"] - df["low"]).replace(0, np.nan)   # 0 = low, 1 = high
     # --- market structure
     f = f.join(market_structure(df, k=3))
+    # --- sessions and liquidity levels (UTC): previous day's high/low, Asian range, recent sweeps
+    f = f.join(session_features(df))
     return f
+
+
+def session_features(df: pd.DataFrame, sweep_bars: int = 12) -> pd.DataFrame:
+    """Hour of day, the previous UTC day's high/low, the Asian range (00:00-07:00 UTC, known from 07:00 on),
+    and whether price swept one of those levels (wick through, close back inside) in the last `sweep_bars`
+    candles. Only finished candles are used."""
+    idx = df.index
+    out = pd.DataFrame(index=idx)
+    out["hour"] = idx.hour.astype(float)
+    day = idx.normalize()
+    d = df[["high", "low"]].resample("1D").agg({"high": "max", "low": "min"}).shift(1)
+    out["pd_high"] = d["high"].reindex(day).values
+    out["pd_low"] = d["low"].reindex(day).values
+    early = df[idx.hour < 7]
+    asia = early.groupby(early.index.normalize()).agg(ah=("high", "max"), al=("low", "min"))
+    out["asia_high"] = asia["ah"].reindex(day).values
+    out["asia_low"] = asia["al"].reindex(day).values
+    out.loc[idx.hour < 7, ["asia_high", "asia_low"]] = np.nan
+    out["prev_close"] = df["close"].shift(1)
+    sw_lo = np.zeros(len(df), bool)
+    sw_hi = np.zeros(len(df), bool)
+    for lo, hi in (("pd_low", "pd_high"), ("asia_low", "asia_high")):
+        sw_lo |= ((df["low"] < out[lo]) & (df["close"] > out[lo])).fillna(False).values
+        sw_hi |= ((df["high"] > out[hi]) & (df["close"] < out[hi])).fillna(False).values
+    out["sweep_lo_recent"] = pd.Series(sw_lo.astype(float), idx).rolling(sweep_bars, min_periods=1).max()
+    out["sweep_hi_recent"] = pd.Series(sw_hi.astype(float), idx).rolling(sweep_bars, min_periods=1).max()
+    out["sweep_lo_px"] = df["low"].rolling(sweep_bars, min_periods=1).min()
+    out["sweep_hi_px"] = df["high"].rolling(sweep_bars, min_periods=1).max()
+    return out
 
 
 def market_structure(df: pd.DataFrame, k: int = 3) -> pd.DataFrame:

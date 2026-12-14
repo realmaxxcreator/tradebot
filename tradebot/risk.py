@@ -21,6 +21,7 @@ DEFAULT_FILTERS = {
     # Fallbacks only; the paper trader refreshes these from exchangeInfo on start.
     "BTCUSDT": SymbolFilters(step_size=0.001, min_qty=0.001, min_notional=100.0, tick_size=0.1),
     "ETHUSDT": SymbolFilters(step_size=0.001, min_qty=0.001, min_notional=20.0, tick_size=0.01),
+    "XAUUSDT": SymbolFilters(step_size=0.001, min_qty=0.001, min_notional=5.0, tick_size=0.01),   # gold
 }
 
 

@@ -234,6 +234,98 @@ class Scalp(Strategy):
         return None
 
 
+# ---------------------------------------------------------------------------------------------------
+# Owner's strategy families (2026-12-14), EXPERIMENTAL. Rules written once before testing, not tuned.
+# Results on 2 years of BTC/ETH are in docs/RESEARCH_LOG.md (none profitable after fees).
+_ALL = frozenset({R.TREND_UP, R.TREND_DOWN, R.RANGE, R.TRANSITION, R.HIGH_VOL})
+
+class _Owner(Strategy):
+    """Base for the owner's strategy families (2026-12-14): structural stops instead of a fixed ATR stop."""
+    allowed_regimes = _ALL
+    version = "0.1"
+    def sig(self, row, reg, d, stop, reason, rr=2.0, target=None, min_atr=0.5, max_atr=4.0):
+        c, a = row["close"], row["atr"]
+        risk = (c - stop) if d == "LONG" else (stop - c)
+        if not _ok(risk, a) or risk < min_atr * a or risk > max_atr * a:
+            return None
+        if target is None and rr:
+            target = c + rr * risk if d == "LONG" else c - rr * risk
+        return Signal(self.name, self.version, d, c, stop, target, reg.label, reason, {})
+
+def _up(r):   return _ok(r["htf_close"], r["htf_ema50"], r["htf_ema200"]) and r["htf_close"] > r["htf_ema50"] > r["htf_ema200"] and r["htf_ema50_slope"] > 0
+def _down(r): return _ok(r["htf_close"], r["htf_ema50"], r["htf_ema200"]) and r["htf_close"] < r["htf_ema50"] < r["htf_ema200"] and r["htf_ema50_slope"] < 0
+
+class TrendPullback2(_Owner):
+    """1h trend up + 15m pullback to EMA20 + bullish rejection candle. Stop below the pullback low/swing, 2R."""
+    name, max_hold_bars, cooldown_bars = "trend_pullback", 48, 8
+    def _rules(self, r, reg):
+        if not (7 <= r["hour"] <= 20) or not _ok(r["ema20"], r["ema50"], r["atr"], r["rsi"], r["close_pos"]): return None
+        a = r["atr"]
+        if _up(r) and r["ema20"] > r["ema50"] and r["low"] <= r["ema20"] < r["close"] and r["close"] > r["open"] and r["close_pos"] >= 0.6 and 40 <= r["rsi"] <= 65:
+            sl = r["low"] if not _ok(r["swing_low"]) or r["close"] - r["swing_low"] > 3 * a else min(r["low"], r["swing_low"])
+            return self.sig(r, reg, "LONG", sl - 0.2 * a, "1h uptrend, pullback to EMA20 rejected")
+        if _down(r) and r["ema20"] < r["ema50"] and r["high"] >= r["ema20"] > r["close"] and r["close"] < r["open"] and r["close_pos"] <= 0.4 and 35 <= r["rsi"] <= 60:
+            sh = r["high"] if not _ok(r["swing_high"]) or r["swing_high"] - r["close"] > 3 * a else max(r["high"], r["swing_high"])
+            return self.sig(r, reg, "SHORT", sh + 0.2 * a, "1h downtrend, pullback to EMA20 rejected")
+
+class SessionBreakout(_Owner):
+    """Asian range (00-07 UTC) breakout in London/NY hours with volume, in the 1h trend's direction. Once a day."""
+    name, max_hold_bars, cooldown_bars = "session_breakout", 32, 40
+    def _rules(self, r, reg):
+        if not (7 <= r["hour"] <= 15) or not _ok(r["asia_high"], r["asia_low"], r["atr"], r["rel_volume"], r["prev_close"]): return None
+        a, hi, lo = r["atr"], r["asia_high"], r["asia_low"]
+        if not (0.5 * a <= hi - lo <= 6 * a) or r["rel_volume"] < 1.3: return None
+        mid = (hi + lo) / 2
+        if r["close"] > hi >= r["prev_close"] and _ok(r["htf_ema50"]) and r["htf_close"] > r["htf_ema50"]:
+            return self.sig(r, reg, "LONG", max(mid, r["close"] - 2 * a), "broke the Asian high on volume")
+        if r["close"] < lo <= r["prev_close"] and _ok(r["htf_ema50"]) and r["htf_close"] < r["htf_ema50"]:
+            return self.sig(r, reg, "SHORT", min(mid, r["close"] + 2 * a), "broke the Asian low on volume")
+
+class RangeFade(_Owner):
+    """No trend (ADX<20, flat 1h EMA): buy rejections at the 12h range low, sell at the high; target the middle."""
+    name, max_hold_bars, cooldown_bars = "range_fade", 24, 8
+    def _rules(self, r, reg):
+        if not _ok(r["adx"], r["dc48_high"], r["dc48_low"], r["atr"], r["htf_ema50_slope"], r["rsi"]): return None
+        a, hi, lo = r["atr"], r["dc48_high"], r["dc48_low"]
+        if r["adx"] >= 20 or abs(r["htf_ema50_slope"]) > 0.002 or hi - lo < 3 * a: return None
+        mid = (hi + lo) / 2
+        if r["low"] <= lo + 0.25 * a and r["close"] > max(lo, r["open"]) and r["rsi"] < 40:
+            s = self.sig(r, reg, "LONG", min(r["low"], lo) - 0.5 * a, "range low rejected", target=mid)
+            if s and (mid - r["close"]) >= (r["close"] - s.stop): return s
+        if r["high"] >= hi - 0.25 * a and r["close"] < min(hi, r["open"]) and r["rsi"] > 60:
+            s = self.sig(r, reg, "SHORT", max(r["high"], hi) + 0.5 * a, "range high rejected", target=mid)
+            if s and (r["close"] - mid) >= (s.stop - r["close"]): return s
+
+class SwingTrend(_Owner):
+    """Multi-day: 1h uptrend, pullback near the 1h EMA50, 15m structure turns up. Wide stop, trailing exit, up to 5 days."""
+    name, max_hold_bars, cooldown_bars, overnight = "swing", 480, 96, True
+    reward_risk, trail_atr = None, 6.0
+    def _rules(self, r, reg):
+        if not _ok(r["htf_ema50"], r["atr"], r["dc48_low"], r["dc48_high"]): return None
+        a, e = r["atr"], r["htf_ema50"]
+        if _up(r) and abs(r["close"] - e) <= 1.5 * a and r["bos_up"] == 1:
+            return self.sig(r, reg, "LONG", min(r["dc48_low"], e - a) - 0.5 * a, "1h uptrend, pullback to 1h EMA50, structure up", rr=None, min_atr=1.5, max_atr=8)
+        if _down(r) and abs(r["close"] - e) <= 1.5 * a and r["bos_down"] == 1:
+            return self.sig(r, reg, "SHORT", max(r["dc48_high"], e + a) + 0.5 * a, "1h downtrend, pullback to 1h EMA50, structure down", rr=None, min_atr=1.5, max_atr=8)
+
+class SmartMoney(_Owner):
+    """Smart money: liquidity sweep of the previous day's or Asian high/low, then a structure shift (CHoCH/BOS) the other way,
+    in the London/NY kill zones. Stop beyond the sweep wick; target the opposite liquidity (or 2.5R)."""
+    name, max_hold_bars, cooldown_bars = "smc", 32, 16
+    def _rules(self, r, reg):
+        h = r["hour"]
+        if not (7 <= h <= 10 or 12 <= h <= 16) or not _ok(r["atr"]): return None
+        a, c = r["atr"], r["close"]
+        if r["sweep_lo_recent"] == 1 and (r["choch_up"] == 1 or r["bos_up"] == 1) and c > r["open"]:
+            stop = r["sweep_lo_px"] - 0.2 * a; R1 = c - stop
+            t = r["pd_high"] if _ok(r["pd_high"]) and 1.5 * R1 <= r["pd_high"] - c <= 5 * R1 else None
+            return self.sig(r, reg, "LONG", stop, "swept sell-side liquidity, structure shifted up", rr=2.5, target=t)
+        if r["sweep_hi_recent"] == 1 and (r["choch_down"] == 1 or r["bos_down"] == 1) and c < r["open"]:
+            stop = r["sweep_hi_px"] + 0.2 * a; R1 = stop - c
+            t = r["pd_low"] if _ok(r["pd_low"]) and 1.5 * R1 <= c - r["pd_low"] <= 5 * R1 else None
+            return self.sig(r, reg, "SHORT", stop, "swept buy-side liquidity, structure shifted down", rr=2.5, target=t)
+
+
 REGISTRY: dict[str, type[Strategy]] = {
     "trend": TrendPullback,
     "breakout": SqueezeBreakout,
@@ -242,6 +334,11 @@ REGISTRY: dict[str, type[Strategy]] = {
     "order_flow": OrderFlow,
     "hybrid": Hybrid,
     "scalp": Scalp,
+    "trend_pullback": TrendPullback2,
+    "session_breakout": SessionBreakout,
+    "range_fade": RangeFade,
+    "swing": SwingTrend,
+    "smc": SmartMoney,
 }
 
 

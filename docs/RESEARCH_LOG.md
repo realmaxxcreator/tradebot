@@ -64,3 +64,22 @@ Every variant with real costs hit the -50% account stop. Without fees and slippa
 made money on BTC with a 69-70% win rate: costs are the whole difference. Small targets make it worse,
 because the fee is a bigger share of a small win. Added to the website for paper testing only,
 labelled experimental; the profile is refused for testnet and live by the settings validation.
+
+## 2026-12-14 · Owner's four strategy families, and gold
+
+Rules written once, not tuned: `trend_pullback`, `session_breakout`, `range_fade`, `swing` (holds overnight,
+owner's decision), `smc` (liquidity sweep + structure shift). $1,000, 5x leverage, three periods (ETH 24m,
+BTC Dec 2024-Jun 2025, BTC Jul-Dec 2026). Total P&L over the three tests, careful mode (0.25% risk):
+
+| Strategy | Market-order fees | Limit-order fees | Aggressive (2% risk) |
+|---|---|---|---|
+| swing | -8 | -2 | -108 |
+| trend_pullback | -363 | -56 | -1,327 |
+| smc | -149 | -66 | -996 |
+| session_breakout | -225 | -117 | -1,103 |
+| range_fade | -190 | -118 | -906 |
+| trend (spec v1.0, for comparison) | -362 | -73 | -1,076 |
+
+None is profitable. Gold (Binance XAUUSDT perpetual, listed January 2026) was added to the website so these
+can be run on gold in the browser; it could not be tested here because the research sandbox has no route to
+Binance or another gold data source.
