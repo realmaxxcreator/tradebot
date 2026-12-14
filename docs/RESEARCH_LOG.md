@@ -83,3 +83,26 @@ BTC Dec 2024-Jun 2025, BTC Jul-Dec 2026). Total P&L over the three tests, carefu
 None is profitable. Gold (Binance XAUUSDT perpetual, listed January 2026) was added to the website so these
 can be run on gold in the browser; it could not be tested here because the research sandbox has no route to
 Binance or another gold data source.
+
+### Gold (added 2026-12-14, owner-approved data job)
+
+Data: 2 years of 15m XAU/USD from Dukascopy's public history (`gold-data` workflow, saved on the
+`research-data` branch), 47,178 candles, Dec 2024-Dec 2026. Binance's fee and slippage model was kept; no
+funding. Same $1,000 / 5x setup. P&L after 2 years:
+
+| Strategy | Market-order fees | Limit-order fees | Aggressive |
+|---|---|---|---|
+| session_breakout | -81 | +8 | -508 |
+| swing | -5 | +1 | -42 |
+| smc | -80 | -3 | -502 |
+| breakout | -272 | -44 | -491 |
+| trend_pullback | -280 | -61 | -507 |
+| mean_reversion | -156 | -84 | -504 |
+| range_fade | -199 | -112 | -501 |
+| trend | -305 | -125 | -504 |
+| momentum | -399 | -139 | -501 |
+| hybrid | -466 | -207 | -504 |
+| scalp | -501 | -340 | -504 |
+| order_flow | no trades: forex data has no buyer/seller split | | |
+
+Gold moves less than crypto per candle, so fees take a bigger share; nothing clears costs.
