@@ -1,0 +1,17 @@
+# Manual job (owner-approved 2026-12-14): downloads 2 years of 15-minute gold (XAU/USD) candles from Dukascopy's
+# public history for research. Binance blocks GitHub's US servers, so this uses a forex data source. Read-only; no keys.
+name: gold-data
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npx -y dukascopy-node -i xauusd -from 2024-12-13 -to 2026-12-14 -t m15 -f csv -v -dir out -fn xauusd_m15
+      - run: head -3 out/*.csv && wc -l out/*.csv
+      - uses: actions/upload-artifact@v4
+        with: { name: xauusd_m15, path: out/ }
